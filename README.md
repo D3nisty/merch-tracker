@@ -16,8 +16,9 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 - **Convention mode**: Halls → Booths → Catalogs/Articles/Receipts → Products
 - **Travel mode**: Countries / Cities → Shops with date ranges
 - **Interactive hall plans**: Upload a floor plan image, click to drop booth markers, drag to reposition
+- **QR scan to booth**: Scan a booth's QR code (its website / social link) with the phone camera and jump straight to that booth
 - **OCR booth-number detection**: Tesseract.js reads booth numbers off your floor plan image and pins them automatically
-- **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants. Zoom, pan and draw on touch screens too
+- **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants. Zoom, pan and draw on touch screens too. *Serial drawing* for price lists with many unnamed prints: the next box inherits sizes, prices and category, and empty names are numbered automatically ("Print 4"). Swipe between catalog pages on mobile
 - **Shopping list**: Every item you drew on a booth's catalog pages in one list, with a crop of the picture — tap to jump to it
 - **Article galleries**: Multiple price sources per item (shop name, price, link) with "planned" / "paid" tracking
 - **Receipt mode**: Tick off purchases against a checklist while standing at the booth
@@ -36,12 +37,14 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 - **Per-product privacy**: Products you add to a shared event are visible only to you + the event owner + edit-share collaborators — other view-share users don't see your "wishlist" items
 - **Export**: Download your purchases as CSV or Excel
 - **Admin user management**: Admins can create users, change roles, reset passwords from `/admin/users`; bulk-grant permissions from `/admin/permissions`
-- **Guest view**: Browse public events without an account — personal info, paid status, and spent totals are hidden
+- **Guest view**: Browse public events without an account — personal info, paid status, and spent totals are hidden (admins can switch guest browsing off in **Settings → App settings**)
 - **i18n**: English + German throughout
 
 ---
 
 ## Quick start with Docker Compose
+
+> Already running an older version that was set up with `git clone` + `docker compose up --build`? See [Migrating an existing install](#migrating-an-existing-install).
 
 ### 1. Get the compose file
 
@@ -53,7 +56,9 @@ curl -O https://raw.githubusercontent.com/D3nisty/merch-tracker/main/docker-comp
 curl -o .env.example https://raw.githubusercontent.com/D3nisty/merch-tracker/main/.env.example
 ```
 
-(Or clone the repo if you want to build from source: `docker build -t ghcr.io/d3nisty/merch-tracker:latest .`)
+Want to build from source instead? Clone the repo and run `docker build -t ghcr.io/d3nisty/merch-tracker:latest .` before step 3.
+
+Image tags: `latest` follows `main`; every commit is also published as `sha-<short-hash>`, so you can pin or roll back by changing the `image:` line in `docker-compose.yml`. Git tags like `v1.2.0` additionally publish `1.2.0`.
 
 ### 2. Set the admin password (optional but recommended)
 
@@ -131,6 +136,18 @@ docker compose pull && docker compose up -d
 
 The DB schema auto-migrates on startup (idempotent `CREATE TABLE IF NOT EXISTS` / additive `ALTER TABLE`).
 
+### Migrating an existing install
+
+If your server still runs a git checkout that builds the image itself (including the old Nuxt version), switch over in the same folder. The database and uploads are fully compatible and stay where they are:
+
+```bash
+git pull                 # brings the new docker-compose.yml (uses the prebuilt image)
+docker compose pull
+docker compose up -d
+```
+
+Check your `.env` while you're at it: the database path variable is `DB_PATH` (only needed if you changed it) and the listen address is `HOSTNAME`, not `HOST`. After this, the git checkout is no longer needed — you can move `docker-compose.yml`, `.env`, `data/` and `uploads/` into a fresh folder and delete the rest.
+
 ### View logs
 
 ```bash
@@ -142,7 +159,7 @@ docker compose logs -f merch-tracker
 ```bash
 docker compose down
 rm -rf data uploads
-docker compose up -d --build
+docker compose up -d
 ```
 
 ### Reset just the admin password
@@ -155,7 +172,7 @@ Local (requires a `.env` file — the script runs with `node --env-file=.env`):
 npm run reset-admin
 ```
 
-Docker (host has Node and the project's dependencies installed):
+Docker, from a source checkout on the host (host has Node and the project's dependencies installed):
 
 ```bash
 docker compose stop merch-tracker
@@ -177,12 +194,12 @@ If you'd rather wipe the database entirely (loses everything):
 ```bash
 docker compose down
 rm data/merch-tracker.db data/merch-tracker.db-shm data/merch-tracker.db-wal
-docker compose up -d --build
+docker compose up -d
 ```
 
 ### Behind a reverse proxy (Caddy / nginx / Traefik)
 
-The app listens on plain HTTP. Terminate TLS at the proxy and forward to `http://merch-tracker:3000`. Session cookies are `Secure` whenever `NODE_ENV=production` (always the case in the Docker image), so HTTPS at the edge is required for cookies to stick.
+The app listens on plain HTTP. Terminate TLS at the proxy and forward to port 3000 (`localhost:3000` from the host, or `http://merch-tracker:3000` from a proxy container on the same Docker network). Session cookies are `Secure` whenever `NODE_ENV=production` (always the case in the Docker image), so HTTPS at the edge is required for cookies to stick.
 
 Caddy example:
 
@@ -209,9 +226,11 @@ Scripts:
 ```
 npm run dev          # Next.js dev server with hot reload
 npm run build        # Production build (standalone server in .next/standalone)
-npm run start        # Serve the production build (Secure cookies: use localhost or HTTPS)
+npm run start        # Serve the production build (Secure cookies: use localhost or HTTPS).
+                     # Docker runs the standalone server instead: node .next/standalone/server.js
 npm run lint         # Type check (tsc --noEmit)
 npm run gen:api      # Regenerate server/api-manifest.ts after adding/removing an API handler
+npm run db:push      # Push the Drizzle schema to the DB (normally not needed — the app migrates on boot)
 npm run db:studio    # Drizzle Studio (DB browser)
 npm run reset-admin  # Reset the admin password (see above)
 ```
@@ -239,11 +258,12 @@ lib/         Fetch wrapper, i18n (en/de), formatting, export/import helpers
 hooks/       Shared React hooks
 server/      Backend: API handlers (server/api), DB schema + bootstrap, auth/permission utilities
 scripts/     API-manifest generator and the admin-password reset script
+.github/     GitHub Actions workflow that builds + publishes the Docker image to ghcr.io
 data/        SQLite database (gitignored)
 public/      Static assets (uploads land in public/uploads in dev)
 .claude/     Notes for AI agents working on the codebase
 Dockerfile           Multi-stage build (Node 22-alpine, Next.js standalone output)
-docker-compose.yml   One-service compose definition with bind mounts
+docker-compose.yml   One-service compose definition using the prebuilt ghcr.io image, with bind mounts
 ```
 
 For deeper details — schema, auth design, API/file-server architecture, known quirks — see [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
