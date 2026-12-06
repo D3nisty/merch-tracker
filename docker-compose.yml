@@ -1,6 +1,9 @@
 services:
   merch-tracker:
-    build: .
+    # Prebuilt image from GitHub Actions (.github/workflows/docker.yml), amd64 + arm64.
+    # Update the server with:  docker compose pull && docker compose up -d
+    # To build from source instead:  docker build -t ghcr.io/d3nisty/merch-tracker:latest . && docker compose up -d
+    image: ghcr.io/d3nisty/merch-tracker:latest
     restart: unless-stopped
     ports:
       - "3000:3000"

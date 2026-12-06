@@ -278,7 +278,7 @@ npm run gen:api    # regenerate server/api-manifest.ts
 npm run db:studio  # Drizzle Studio
 npm run reset-admin
 ```
-**Docker compose:** `docker compose up -d --build` (multi-stage `node:22-alpine` build, runs `node server.js` from the standalone output; `./data` and `./uploads` are bind-mounted). See [`README.md`](../README.md).
+**Docker:** GitHub Actions ([`.github/workflows/docker.yml`](../.github/workflows/docker.yml)) builds the image on every push to `main` (native amd64 + arm64 runners, merged into one multi-arch tag) and publishes `ghcr.io/d3nisty/merch-tracker:latest` + `:sha-<short>`. `docker-compose.yml` uses that image — servers update with `docker compose pull && docker compose up -d`. Build locally with `docker build -t ghcr.io/d3nisty/merch-tracker:latest .` (multi-stage `node:22-alpine`, runs `node server.js` from the standalone output; `./data` and `./uploads` are bind-mounted). See [`README.md`](../README.md).
 
 ## Roadmap
 - ~~Phase 3–5~~ Done: per-mutation guards, per-event ownership + public/private + user/group sharing, magic-link invites, per-product visibility, booth-level shares.

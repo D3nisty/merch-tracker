@@ -43,12 +43,17 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 
 ## Quick start with Docker Compose
 
-### 1. Clone
+### 1. Get the compose file
+
+Every push to `main` builds a ready-made image (amd64 + arm64) with GitHub Actions and publishes it as `ghcr.io/d3nisty/merch-tracker:latest`. The server only needs the compose file — no git checkout, no Node, no build:
 
 ```bash
-git clone https://github.com/<you>/merch-tracker.git
-cd merch-tracker
+mkdir kaimono && cd kaimono
+curl -O https://raw.githubusercontent.com/D3nisty/merch-tracker/main/docker-compose.yml
+curl -o .env.example https://raw.githubusercontent.com/D3nisty/merch-tracker/main/.env.example
 ```
+
+(Or clone the repo if you want to build from source: `docker build -t ghcr.io/d3nisty/merch-tracker:latest .`)
 
 ### 2. Set the admin password (optional but recommended)
 
@@ -68,7 +73,8 @@ ADMIN_DEFAULT_PASSWORD=your-strong-password-here
 ### 3. Boot
 
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 The app is now running on **http://localhost:3000**.
@@ -118,9 +124,10 @@ Exchange-rate provider and display currency are set in the app by an admin under
 ### Update to a new version
 
 ```bash
-git pull
-docker compose up -d --build
+docker compose pull && docker compose up -d
 ```
+
+`data/` and `uploads/` are bind mounts, so updates never touch your data. Want fully automatic updates? Add [Watchtower](https://containrrr.dev/watchtower/) to the server; it pulls new images as soon as GitHub Actions publishes them.
 
 The DB schema auto-migrates on startup (idempotent `CREATE TABLE IF NOT EXISTS` / additive `ALTER TABLE`).
 
