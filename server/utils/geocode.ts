@@ -11,7 +11,7 @@ export async function geocode(query: string): Promise<{ lat: number; lon: number
     const url = new URL('https://nominatim.openstreetmap.org/search')
     url.search = new URLSearchParams({ q, format: 'json', limit: '1' }).toString()
     const r = await fetch(url, {
-      headers: { 'User-Agent': 'merch-tracker/1.0 (travel planner)' },
+      headers: { 'User-Agent': 'kaimono/1.0 (travel planner)' },
       signal: AbortSignal.timeout(8000),
     })
     if (!r.ok) return null

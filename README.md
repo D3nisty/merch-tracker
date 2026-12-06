@@ -1,4 +1,6 @@
-# MerchTracker
+# Kaimono
+
+*買い物 — "shopping".* Formerly MerchTracker; technical identifiers (repo, Docker service `merch-tracker`, database file `merch-tracker.db`) keep the old name so existing installs keep working.
 
 Plan your merch purchases for anime conventions and travel destinations. Upload catalog pages, draw rectangles on items, mark them off as you buy them, compare prices across shops, and track per-booth spending — all in a self-hosted Next.js + SQLite app.
 

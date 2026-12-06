@@ -1013,7 +1013,7 @@ export const en = {
   },
   settings: {
     title: 'App settings',
-    subtitle: 'Global preferences shared by everyone using this MerchTracker instance.',
+    subtitle: 'Global preferences shared by everyone using this Kaimono instance.',
     currencySection: 'Currency conversion',
     currencySectionHint: 'Prices stored in their original currency are converted to the display currency wherever a total is shown.',
     displayCurrency: 'Display currency',
@@ -2048,7 +2048,7 @@ export const de: typeof en = {
   },
   settings: {
     title: 'App-Einstellungen',
-    subtitle: 'Globale Einstellungen, die für alle Nutzer dieser MerchTracker-Instanz gelten.',
+    subtitle: 'Globale Einstellungen, die für alle Nutzer dieser Kaimono-Instanz gelten.',
     currencySection: 'Währungsumrechnung',
     currencySectionHint: 'Preise werden in ihrer ursprünglichen Währung gespeichert und überall dort in die Anzeigewährung umgerechnet, wo eine Summe angezeigt wird.',
     displayCurrency: 'Anzeigewährung',

@@ -1,4 +1,6 @@
-# MerchTracker — Project Guide
+# Kaimono — Project Guide
+
+The app was renamed from MerchTracker to **Kaimono** (買い物, "shopping"). Only the visible brand changed: the repo, the Docker service (`merch-tracker`), the default database file (`merch-tracker.db`) and data/volume paths deliberately keep the old name so existing deployments and data keep working — don't rename those.
 
 ## Overview
 Self-hosted full-stack app for planning merch purchases at anime conventions and travel destinations.

@@ -52,7 +52,7 @@ function Brand({ conv }: { conv: boolean }) {
       <span className={cn('flex size-8 items-center justify-center rounded-[10px] shadow-elevated', conv ? 'grad-conv' : 'grad-primary')}>
         <ShoppingBag className="size-4 text-on-accent" />
       </span>
-      <span className="font-display text-[15px] font-bold tracking-tight">merchtracker</span>
+      <span className="font-display text-[15px] font-bold tracking-tight">kaimono</span>
     </Link>
   )
 }
@@ -243,7 +243,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
             <span className={cn('flex size-7 items-center justify-center rounded-lg', conv ? 'grad-conv' : 'grad-primary')}>
               <ShoppingBag className="size-3.5 text-on-accent" />
             </span>
-            <span className="font-display text-sm font-bold">merchtracker</span>
+            <span className="font-display text-sm font-bold">kaimono</span>
           </Link>
 
           {/* Search: inline filter on the trips page, palette trigger everywhere */}

@@ -9,7 +9,7 @@ const publicSans = Public_Sans({ subsets: ['latin'], variable: '--font-public-sa
 const plexMono = IBM_Plex_Mono({ subsets: ['latin'], variable: '--font-plex-mono', weight: ['400', '500', '600'] })
 
 export const metadata: Metadata = {
-  title: { default: 'MerchTracker', template: '%s — MerchTracker' },
+  title: { default: 'Kaimono', template: '%s — Kaimono' },
   description: 'Plan and track merch purchases at anime conventions and travel destinations.',
   icons: { icon: '/favicon.svg' },
 }

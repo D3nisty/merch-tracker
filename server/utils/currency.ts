@@ -105,7 +105,7 @@ async function fetchVisaRate(from: string, to: string, date: string): Promise<nu
   const res = await fetch(url, {
     headers: {
       Accept: 'application/json',
-      'User-Agent': 'Mozilla/5.0 (MerchTracker)',
+      'User-Agent': 'Mozilla/5.0 (Kaimono)',
       Referer: 'https://www.visa.com/',
     },
   })

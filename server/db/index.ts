@@ -452,7 +452,7 @@ export function useDb() {
       .run(personId, username, ts)
     sqlite.prepare(`UPDATE users SET person_id = ? WHERE id = ?`).run(personId, userId)
     if (generated) {
-      console.log(`\n┌─ MerchTracker first-run admin credentials ─┐`)
+      console.log(`\n┌─ Kaimono first-run admin credentials ──────┐`)
       console.log(`│ username: ${username}`)
       console.log(`│ password: ${password}`)
       console.log(`└────────────────────────────────────────────┘`)

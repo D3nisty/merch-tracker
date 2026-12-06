@@ -104,7 +104,7 @@ export function EventDetail({ slug }: { slug: string }) {
   const { event, status } = useLoadEvent(slug)
 
   useEffect(() => {
-    if (event?.name) document.title = `${event.name} — MerchTracker`
+    if (event?.name) document.title = `${event.name} — Kaimono`
   }, [event?.name])
 
   if (status === 'loading' && !event) return <DetailSkeleton />

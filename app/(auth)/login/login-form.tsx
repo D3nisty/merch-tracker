@@ -54,7 +54,7 @@ export function LoginForm() {
           <span className="grad-primary flex size-10 items-center justify-center rounded-xl shadow-pop">
             <ShoppingBag className="size-5" />
           </span>
-          <span className="font-display text-xl font-bold">merchtracker</span>
+          <span className="font-display text-xl font-bold">kaimono</span>
         </Link>
 
         <div className="rounded-2xl border border-border-soft bg-card/80 p-7 shadow-pop backdrop-blur-xl">
