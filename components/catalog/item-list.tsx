@@ -11,7 +11,26 @@ import { formatMoney } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useEventsStore, type Product } from '@/stores/events'
-import { groupState, STATE_STYLES, type ItemGroup } from './shared'
+import { groupState, STATE_STYLES, type ItemGroup, type Rect } from './shared'
+
+/** The drawn region cropped out of the page — prints often have no real name, the picture is the name. */
+export function RegionThumb({ src, rect, aspect, className }: { src: string; rect: Rect; aspect: number; className?: string }) {
+  const w = Math.max(rect.w, 0.5), h = Math.max(rect.h, 0.5)
+  const cropAspect = Math.min(1.6, Math.max(0.55, (w * aspect) / h))
+  return (
+    <span className={cn('relative block h-11 shrink-0 overflow-hidden rounded-md border border-border-soft bg-[#05080c]', className)} style={{ aspectRatio: cropAspect }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className="pointer-events-none absolute select-none"
+        style={{ width: `${10000 / w}%`, height: `${10000 / h}%`, left: `${(-rect.x / w) * 100}%`, top: `${(-rect.y / h) * 100}%`, maxWidth: 'none' }}
+      />
+    </span>
+  )
+}
 
 export function priceRange(g: ItemGroup, locale: 'en' | 'de'): string {
   const priced = g.variants.filter(v => v.price != null)
@@ -77,7 +96,7 @@ export function MarkControls({ product, canMark, size = 'md' }: { product: Produ
 
 /** One item (a region with its size variants) in the side panel / sheet. */
 export function ItemCard({
-  group, open, canEdit, canMark, onToggle, onEdit, onFocus,
+  group, open, canEdit, canMark, onToggle, onEdit, onFocus, imageSrc, imageAspect,
 }: {
   group: ItemGroup
   open: boolean
@@ -86,6 +105,9 @@ export function ItemCard({
   onToggle: () => void
   onEdit: () => void
   onFocus?: () => void
+  /** Page picture + its aspect ratio, for the region thumbnail. */
+  imageSrc?: string
+  imageAspect?: number | null
 }) {
   const { t, locale } = useT()
   const deleteProduct = useEventsStore(s => s.deleteProduct)
@@ -98,7 +120,14 @@ export function ItemCard({
   return (
     <div className={cn('rounded-xl border transition-colors', open ? 'border-sky/50 bg-surface-2' : 'border-transparent hover:bg-surface-2/60')}>
       <button type="button" onClick={onToggle} className="flex w-full items-center gap-3 px-3 py-2.5 text-left" aria-expanded={open}>
-        <span className={cn('size-2.5 shrink-0 rounded-[3px]', STATE_STYLES[st].dot)} />
+        {group.rect && imageSrc && imageAspect ? (
+          <span className="relative shrink-0">
+            <RegionThumb src={imageSrc} rect={group.rect} aspect={imageAspect} />
+            <span className={cn('absolute -left-1 -top-1 size-2.5 rounded-[3px] ring-2 ring-card', STATE_STYLES[st].dot)} />
+          </span>
+        ) : (
+          <span className={cn('size-2.5 shrink-0 rounded-[3px]', STATE_STYLES[st].dot)} />
+        )}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">{group.name}</span>
           {meta && <span className="block truncate text-xs text-muted-foreground">{meta}</span>}

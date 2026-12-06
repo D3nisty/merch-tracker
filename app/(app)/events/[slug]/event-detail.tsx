@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, Compass, Info, Plus, QrCode, RotateCw } from 'lucide-react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { CalendarDays, ChevronLeft, Compass, LayoutGrid, ListTree, Plus, QrCode, RotateCw, Sun } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
@@ -24,6 +25,50 @@ import { AddBoothDialog } from '@/components/events/add-booth-dialog'
 import { EditEventDialog } from '@/components/events/edit-event-dialog'
 import { ShareEventDialog } from '@/components/events/share-event-dialog'
 import { QrScannerDialog } from '@/components/events/qr-scanner-dialog'
+import { TripCalendar, TripTimetable } from '@/components/travel/trip-views'
+import { SettlementsCard } from '@/components/travel/settlements-card'
+import { ParticipantsDialog } from '@/components/travel/participants-dialog'
+import { TripMapDialog } from '@/components/travel/trip-map-dialog'
+import { ImportTravelDialog } from '@/components/travel/import-travel-dialog'
+import { ItineraryItemDialog } from '@/components/travel/itinerary-item-dialog'
+import { isoOf } from '@/components/travel/itinerary-shared'
+
+type TravelView = 'today' | 'plan' | 'timetable' | 'calendar'
+const VIEWS: { key: TravelView; icon: React.ElementType; label: string }[] = [
+  { key: 'today', icon: Sun, label: 'timetable.viewToday' },
+  { key: 'plan', icon: LayoutGrid, label: 'timetable.viewPlan' },
+  { key: 'timetable', icon: ListTree, label: 'timetable.viewTimetable' },
+  { key: 'calendar', icon: CalendarDays, label: 'timetable.viewCalendar' },
+]
+const isView = (v: string | null): v is TravelView => !!v && VIEWS.some((x) => x.key === v)
+
+/** Travel view toggle: Today ↔ Overview ↔ Timetable ↔ Calendar. */
+function ViewToggle({ value, onChange }: { value: TravelView; onChange: (v: TravelView) => void }) {
+  const { t } = useT()
+  return (
+    <div role="tablist" aria-label={t('timetable.viewPlan')} className="grid grid-cols-4 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-grid sm:w-auto">
+      {VIEWS.map(({ key, icon: Icon, label }) => {
+        const active = value === key
+        return (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(key)}
+            className={cn(
+              'flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-[11px] transition-colors sm:flex-row sm:gap-1.5 sm:px-4 sm:text-[13px] max-sm:min-h-12',
+              active ? 'bg-sky font-bold text-on-accent shadow-sm' : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground',
+            )}
+          >
+            <Icon className="size-4 sm:size-3.5" />
+            {t(label)}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 function DetailSkeleton() {
   return (
@@ -92,18 +137,42 @@ function EventDetailLoaded() {
   const [showEdit, setShowEdit] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [showQr, setShowQr] = useState(false)
+  const [showMap, setShowMap] = useState(false)
+  const [showImport, setShowImport] = useState(false)
+  const [showParticipants, setShowParticipants] = useState(false)
+  const [showAddEntry, setShowAddEntry] = useState(false)
+  const [addEntryDate, setAddEntryDate] = useState<string | null>(null)
+
+  // Travel view lives in ?view= (travel events default to Today).
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const rawView = searchParams.get('view')
+  const view: TravelView = conv ? 'plan' : isView(rawView) ? rawView : 'today'
+  function setView(v: TravelView) {
+    const qs = new URLSearchParams(searchParams.toString())
+    qs.set('view', v)
+    router.replace(`${pathname}?${qs.toString()}`, { scroll: false })
+  }
+  const overview = view === 'plan'
+  const hasCity = (event.locations ?? []).some((l) => l.type !== 'hall')
   const [addBoothFor, setAddBoothFor] = useState<string | null>(null)
   const [deleteLocId, setDeleteLocId] = useState<string | null>(null)
   // Keep the last location id around while the dialog animates closed.
   const [boothDialogLoc, setBoothDialogLoc] = useState<string | null>(null)
   useEffect(() => { if (addBoothFor) setBoothDialogLoc(addBoothFor) }, [addBoothFor])
 
-  // Mobile "+" → add hall/location (editors only).
+  // Mobile "+" → add hall/location on the overview, a schedule entry on the travel views (editors only).
   useEffect(() => {
     if (!canEdit) return
-    setFab({ label: conv ? t('event.addHall') : t('event.addLocation'), run: () => setShowAddLocation(true) })
+    if (!overview && hasCity) setFab({ label: t('timetable.add'), run: () => {
+      // Today view pre-fills today's date.
+      setAddEntryDate(view === 'today' ? isoOf(new Date()) : null)
+      setShowAddEntry(true)
+    } })
+    else setFab({ label: conv ? t('event.addHall') : t('event.addLocation'), run: () => setShowAddLocation(true) })
     return () => setFab(null)
-  }, [canEdit, conv, setFab, t])
+  }, [canEdit, conv, overview, view, hasCity, setFab, t])
 
   // Per-person totals: "view as" override → the viewer's own person.
   const pid = currentPersonId ?? event.viewerPersonId ?? user?.personId ?? null
@@ -133,8 +202,22 @@ function EventDetailLoaded() {
         canShare={canShare}
         onEdit={() => setShowEdit(true)}
         onShare={() => setShowShare(true)}
+        onMap={conv ? undefined : () => setShowMap(true)}
+        onImport={!conv && canEdit ? () => setShowImport(true) : undefined}
+        onParticipants={!conv && (canEdit || canShare) ? () => setShowParticipants(true) : undefined}
       />
 
+      {!conv && (
+        <div className="mt-4">
+          <ViewToggle value={view} onChange={setView} />
+        </div>
+      )}
+
+      {!conv && view === 'today' && <div className="mt-5"><TripTimetable event={event} focusToday /></div>}
+      {!conv && view === 'timetable' && <div className="mt-5"><TripTimetable event={event} /></div>}
+      {!conv && view === 'calendar' && <div className="mt-5"><TripCalendar event={event} /></div>}
+
+      {overview && (<>
       <div className="mt-4">
         <EventStats event={event} stats={stats} planned={planned} paid={paid} savings={savings} showMoney={showMoney} />
       </div>
@@ -146,12 +229,9 @@ function EventDetailLoaded() {
         </div>
       )}
 
-      {!conv && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-border-soft bg-surface-2 px-3.5 py-2.5 text-xs text-muted-foreground">
-          <Info className="size-3.5 shrink-0 text-sky" />
-          {t('event.travelViewsSoon')}
-        </div>
-      )}
+      <div className="mt-4 empty:hidden">
+        <SettlementsCard event={event} />
+      </div>
 
       <div className="mb-3 mt-8 flex items-center justify-between gap-3">
         <h2 className="flex items-baseline gap-2.5 text-lg font-bold">
@@ -191,6 +271,7 @@ function EventDetailLoaded() {
           onDeleteLocation={setDeleteLocId}
         />
       )}
+      </>)}
 
       {conv && (
         <button
@@ -218,6 +299,14 @@ function EventDetailLoaded() {
       {canEdit && <EditEventDialog open={showEdit} onOpenChange={setShowEdit} event={event} />}
       {canShare && <ShareEventDialog open={showShare} onOpenChange={setShowShare} event={event} />}
       {conv && <QrScannerDialog open={showQr} onOpenChange={setShowQr} eventSlug={slug} locations={locations} />}
+      {!conv && (
+        <>
+          <TripMapDialog open={showMap} onOpenChange={setShowMap} event={event} canEdit={canEdit} />
+          {canEdit && <ImportTravelDialog open={showImport} onOpenChange={setShowImport} targetEvent={event} />}
+          <ParticipantsDialog open={showParticipants} onOpenChange={setShowParticipants} event={event} />
+          {canEdit && <ItineraryItemDialog open={showAddEntry} onOpenChange={setShowAddEntry} event={event} defaultDate={addEntryDate} />}
+        </>
+      )}
 
       <ConfirmDialog
         open={deleteLocId !== null}

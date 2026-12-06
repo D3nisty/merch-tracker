@@ -50,12 +50,14 @@ export interface ItemFormProps {
   onCancel: () => void
   autoFocus?: boolean
   className?: string
-  /** Prefill for a new item (OCR). */
-  initial?: { name?: string; price?: number | null; currency?: string }
+  /** Prefill for a new item (OCR, or the previous item when drawing a series). */
+  initial?: { name?: string; price?: number | null; currency?: string; category?: string | null; sizes?: Array<{ size: string; price: string }> }
+  /** Name used when the field is left empty (e.g. "Print 4"). */
+  autoName?: (category: string) => string
 }
 
 /** One form for creating and editing an item (name, sizes + prices, category, currency, link). */
-export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, onDone, onCancel, autoFocus, className, initial }: ItemFormProps) {
+export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, onDone, onCancel, autoFocus, className, initial, autoName }: ItemFormProps) {
   const { t } = useT()
   const createProduct = useEventsStore(s => s.createProduct)
   const updateProduct = useEventsStore(s => s.updateProduct)
@@ -76,11 +78,11 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
   }, [boothProducts, catalogImageId])
 
   const [name, setName] = useState(first?.name ?? initial?.name ?? '')
-  const [category, setCategory] = useState(first?.category ?? '')
+  const [category, setCategory] = useState(first?.category ?? initial?.category ?? '')
   const [currency, setCurrency] = useState(first?.currency ?? initial?.currency ?? lastCurrency)
   const [website, setWebsite] = useState(first?.website ?? '')
   const [rows, setRows] = useState<SizeRow[]>(() =>
-    group ? group.variants.filter(v => v.size).map(v => ({ size: v.size!, price: v.price != null ? String(v.price) : '', id: v.id })) : [],
+    group ? group.variants.filter(v => v.size).map(v => ({ size: v.size!, price: v.price != null ? String(v.price) : '', id: v.id })) : (initial?.sizes ?? []).map(r => ({ ...r })),
   )
   const [single, setSingle] = useState(() => {
     if (group) {
@@ -130,11 +132,12 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
 
   const submit = async (e?: React.FormEvent) => {
     e?.preventDefault()
-    if (!name.trim() || busy) return
+    const finalName = name.trim() || (autoName && !group ? autoName(category) : '')
+    if (!finalName || busy) return
     setBusy(true)
     try {
       const shared = {
-        name: name.trim(),
+        name: finalName,
         currency,
         category: category || null,
         website: website.trim() || null,
@@ -193,7 +196,7 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
     <form onSubmit={submit} className={cn('flex flex-col gap-4', className)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }}>
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-semibold text-muted-foreground">{t('picker.itemName')}</span>
-        <Input ref={nameRef} value={name} onChange={e => setName(e.target.value)} placeholder={t('picker.itemNamePlaceholder')} required />
+        <Input ref={nameRef} value={name} onChange={e => setName(e.target.value)} placeholder={autoName && !group ? autoName(category) : t('picker.itemNamePlaceholder')} required={!autoName || !!group} />
       </label>
 
       <div className="flex flex-col gap-2">
@@ -286,7 +289,7 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
 
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>{t('common.cancel')}</Button>
-        <Button type="submit" disabled={busy || !name.trim()} className="grad-primary text-on-accent">
+        <Button type="submit" disabled={busy || (!name.trim() && (!autoName || !!group))} className="grad-primary text-on-accent">
           {busy && <Loader2 className="size-4 animate-spin" />}
           {group ? t('common.save') : t('picker.createItem')}
         </Button>

@@ -588,9 +588,21 @@ function addInto(target: Record<string, number>, source: Record<string, number>)
 // Returns ONE entry per debtor (the creditor is the receipt's payer).
 // Receipts with no `paidByPersonId` are skipped entirely (we don't know
 // who to credit). Item rows with no price contribute nothing.
+// Booth products aren't linked to a specific receipt — every receipt in a city
+// lists all of the city's products. To avoid charging the same purchase once
+// per receipt (and to several payers), products are settled on the city's
+// FIRST paid receipt only (by sortOrder, then createdAt). Receipt-only items
+// always belong to their own receipt.
+export function productReceiptId(location: Location): string | null {
+  const paid = (location.receipts ?? []).filter(r => r.paidByPersonId)
+  if (!paid.length) return null
+  return [...paid].sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt))[0]!.id
+}
+
 function perReceiptDebts(receipt: LocationReceipt, location: Location): ReceiptDebt[] {
   const payer = receipt.paidByPersonId
   if (!payer) return []
+  const includeProducts = productReceiptId(location) === receipt.id
 
   // Aggregate by debtor → currency → amount.
   const byDebtor = new Map<string, Record<string, number>>()
@@ -611,7 +623,7 @@ function perReceiptDebts(receipt: LocationReceipt, location: Location): ReceiptD
   // To split a multi-unit line (e.g. 2 tickets at €50 split among 3
   // people), enter the line at its TOTAL price (€100) and split — don't
   // try to encode it via per-person quantities.
-  for (const booth of location.booths ?? []) {
+  for (const booth of includeProducts ? (location.booths ?? []) : []) {
     for (const p of booth.products ?? []) {
       if (p.price == null || p.price <= 0) continue
       const purchasedMarks = (p.marks ?? []).filter(m => m.isPurchased)
@@ -760,8 +772,8 @@ export interface EventsState {
   }) => Promise<LocationReceipt>
   updateLocationReceipt: (id: string, data: Partial<LocationReceipt>) => Promise<LocationReceipt>
   deleteLocationReceipt: (id: string, locationId: string) => Promise<void>
-  addReceiptItem: (receiptId: string, data: { name: string; price?: number | null; currency?: string }) => Promise<Omit<LocationReceiptItem, 'marks'>>
-  updateReceiptItem: (itemId: string, data: { name?: string; price?: number | null; currency?: string }) => Promise<Omit<LocationReceiptItem, 'marks'> | undefined>
+  addReceiptItem: (receiptId: string, data: { name: string; price?: number | null; currency?: string; splitAmongMarked?: boolean }) => Promise<Omit<LocationReceiptItem, 'marks'>>
+  updateReceiptItem: (itemId: string, data: { name?: string; price?: number | null; currency?: string; splitAmongMarked?: boolean }) => Promise<Omit<LocationReceiptItem, 'marks'> | undefined>
   deleteReceiptItem: (itemId: string) => Promise<void>
   setReceiptItemMark: (itemId: string, personId: string, quantity: number) => Promise<{ itemId: string; marks: ReceiptItemMark[] } | undefined>
   perReceiptDebts: (receipt: LocationReceipt, location: Location) => ReceiptDebt[]

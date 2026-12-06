@@ -21,9 +21,23 @@ import { groupProducts, groupState, imageTitle, parseOcrPrices, STATE_STYLES, ty
 import { useMedia } from './use-media'
 
 type Filter = 'all' | 'planned' | 'bought'
+type NewInitial = { name?: string; price?: number | null; currency?: string; category?: string | null; sizes?: Array<{ size: string; price: string }> }
+
+/** What the next box drawn on this page starts with: the last item's sizes, prices, category and currency. */
+function templateFrom(out: Product[]): NewInitial | null {
+  const first = out[0]
+  if (!first) return null
+  const sized = out.filter(p => p.size)
+  return {
+    currency: first.currency,
+    category: first.category,
+    sizes: sized.map(p => ({ size: p.size!, price: p.price != null ? String(p.price) : '' })),
+    price: sized.length ? null : first.price,
+  }
+}
 type Panel =
   | { kind: 'list' }
-  | { kind: 'new'; rect: Rect | null; initial?: { name?: string; price?: number | null; currency?: string } }
+  | { kind: 'new'; rect: Rect | null; initial?: NewInitial; series?: boolean }
   | { kind: 'edit'; key: string }
 
 export interface CatalogViewerProps {
@@ -57,6 +71,8 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
   const [scale, setScale] = useState(1)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [ocr, setOcr] = useState<null | { running: boolean; items: ReturnType<typeof parseOcrPrices>; added: Set<number> }>(null)
+  const [template, setTemplate] = useState<NewInitial | null>(null)
+  const [aspect, setAspect] = useState<number | null>(null)
 
   const pending = panel.kind === 'new' ? panel.rect : null
   const editing = panel.kind === 'edit' ? groups.find(g => g.key === panel.key) ?? null : null
@@ -89,11 +105,17 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
     }
   }
 
-  const startNew = (rect: Rect | null, initial?: { name?: string; price?: number | null; currency?: string }) => {
+  const startNew = (rect: Rect | null, initial?: NewInitial, series?: boolean) => {
     setSelected(null)
-    setPanel({ kind: 'new', rect, initial })
+    setPanel({ kind: 'new', rect, initial, series })
     setSheetOpen(true)
   }
+
+  // "Print 4": numbered per category on this page, so unnamed prints stay tellable apart.
+  const autoName = useCallback((category: string) => {
+    const n = groups.filter(g => (g.variants[0]?.category ?? '') === category).length + 1
+    return `${category || t('picker.item')} ${n}`
+  }, [groups, t])
 
   const addRectAtCenter = () => {
     startNew({ x: 40, y: 40, w: 20, h: 20 })
@@ -104,7 +126,9 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
     const onKey = (e: KeyboardEvent) => {
       const el = root.current
       if (!el) return
-      if (!fullscreen && !el.contains(document.activeElement)) return
+      // After a serial-draw save focus falls back to <body>; keep Draw-mode keys working then.
+      const idle = mode === 'draw' && (!document.activeElement || document.activeElement === document.body)
+      if (!fullscreen && !idle && !el.contains(document.activeElement)) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') {
@@ -242,7 +266,9 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
         wheelZoom={fullscreen}
         splitCount={split || undefined}
         onScaleChange={setScale}
-        onDrawn={(r) => { startNew(r); setMode('select') }}
+        onAspect={setAspect}
+        onSwipe={pageCount > 1 && mode === 'select' && panel.kind === 'list' ? (d) => onPage(d) : undefined}
+        onDrawn={(r) => { startNew(r, template ?? undefined, true); setMode('select') }}
         onBackgroundTap={() => { if (panel.kind === 'list') setSelected(null) }}
         className={fill ? 'h-full' : ''}
       >
@@ -334,8 +360,16 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
             </h3>
           </div>
           {panel.kind === 'new' && panel.rect && <p className="mb-3 text-xs text-muted-foreground">{t('picker.adjustHint')}</p>}
+          {panel.kind === 'new' && panel.series && template && (
+            <p className="mb-3 flex items-center gap-2 rounded-lg bg-sky/10 px-2.5 py-1.5 text-xs text-sky">
+              <span className="min-w-0 flex-1">{t('picker.seriesHint')}</span>
+              <button type="button" className="shrink-0 font-semibold underline-offset-2 hover:underline" onClick={() => { setTemplate(null); setPanel(p => (p.kind === 'new' ? { ...p, initial: undefined, series: false } : p)) }}>
+                {t('picker.seriesClear')}
+              </button>
+            </p>
+          )}
           <ItemForm
-            key={panel.kind === 'edit' ? panel.key : `new-${panel.rect ? 'r' : 'n'}-${panel.initial?.name ?? ''}`}
+            key={panel.kind === 'edit' ? panel.key : `new-${panel.rect ? 'r' : 'n'}-${panel.initial?.name ?? ''}-${panel.initial ? 't' : ''}`}
             boothId={booth.id}
             catalogImageId={image.id}
             rect={pending}
@@ -343,11 +377,19 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
             boothProducts={boothProducts}
             autoFocus={isDesktop}
             initial={panel.kind === 'new' ? panel.initial : undefined}
+            autoName={panel.kind === 'new' ? autoName : undefined}
             onCancel={() => setPanel({ kind: 'list' })}
             onDone={(out?: Product[]) => {
+              const wasSeries = panel.kind === 'new' && panel.series
+              if (panel.kind === 'new' && panel.rect && out?.length) setTemplate(templateFrom(out))
               setPanel({ kind: 'list' })
               const p = out?.[0]
-              if (p && p.regionX != null) setSelected(`r:${[p.regionX, p.regionY!, p.regionW!, p.regionH!].map(v => Math.round(v * 100)).join(',')}`)
+              if (wasSeries) {
+                // Serial drawing: straight back to Draw for the next box.
+                setMode('draw')
+                if (!isDesktop) setSheetOpen(false)
+                toast.success(t('picker.seriesNext'))
+              } else if (p && p.regionX != null) setSelected(`r:${[p.regionX, p.regionY!, p.regionW!, p.regionH!].map(v => Math.round(v * 100)).join(',')}`)
             }}
           />
         </div>
@@ -430,6 +472,8 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
                       onToggle={() => select(selected === g.key ? null : g.key)}
                       onEdit={() => setPanel({ kind: 'edit', key: g.key })}
                       onFocus={g.rect ? () => stage.current?.focus(g.rect!) : undefined}
+                      imageSrc={image.path}
+                      imageAspect={aspect}
                     />
                   </div>
                 ))}

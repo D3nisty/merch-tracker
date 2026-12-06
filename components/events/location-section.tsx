@@ -4,18 +4,20 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useSortable, SortableContext, rectSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CalendarDays, ChevronDown, GripVertical, Map as MapIcon, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BedDouble, CalendarDays, CalendarRange, ChevronDown, GripVertical, Map as MapIcon, MoreHorizontal, Pencil, Plus, TrainFront, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { errorMessage } from '@/lib/api'
 import { formatDateRange } from '@/lib/format'
-import { useEventsStore, type Booth, type Location } from '@/stores/events'
+import { useEventsStore, type Booth, type Event, type Location } from '@/stores/events'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { LocationReceipts } from '@/components/travel/location-receipts'
+import { CityPlannerDialog } from '@/components/travel/city-planner-dialog'
 import { BoothTile, boothProgress } from './booth-tile'
 
 export function DragHandle({ label, className, ...props }: React.ComponentProps<'button'> & { label: string }) {
@@ -64,6 +66,8 @@ function SortableBooth({ booth, ...rest }: { booth: Booth; eventSlug: string; co
 }
 
 interface Props {
+  /** Parent event — travel cities use it for receipts and the city planner. */
+  event?: Event
   location: Location
   /** Booths in display order (may differ from the store mid-drag). */
   booths: Booth[]
@@ -78,10 +82,13 @@ interface Props {
   onDelete: (locationId: string) => void
 }
 
-export function LocationSection({ location, booths, eventSlug, conv, canEdit, personId, showMoney, compact, onAddBooth, onDelete }: Props) {
+export function LocationSection({ event, location, booths, eventSlug, conv, canEdit, personId, showMoney, compact, onAddBooth, onDelete }: Props) {
   const { t, locale } = useT()
   const updateLocation = useEventsStore((s) => s.updateLocation)
   const [expanded, setExpanded] = useState(true)
+  const [plannerOpen, setPlannerOpen] = useState(false)
+  const travel = !conv && !!event
+  const itineraryCount = location.itinerary?.length ?? 0
   const [editingDates, setEditingDates] = useState(false)
   const [dateFrom, setDateFrom] = useState(location.dateFrom ?? '')
   const [dateTo, setDateTo] = useState(location.dateTo ?? '')
@@ -170,6 +177,20 @@ export function LocationSection({ location, booths, eventSlug, conv, canEdit, pe
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5">
+          {travel && (
+            <Button
+              variant="ghost" size="icon"
+              className="relative size-10 text-sky hover:text-sky sm:size-9"
+              title={t('planner.title')}
+              aria-label={t('planner.title')}
+              onClick={() => setPlannerOpen(true)}
+            >
+              <CalendarRange />
+              {itineraryCount > 0 && (
+                <span className="mono absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-sky px-1 text-[9px] font-bold text-on-accent">{itineraryCount}</span>
+              )}
+            </Button>
+          )}
           {conv && (
             <Button asChild variant="ghost" size="icon" className="hidden size-9 text-muted-foreground sm:inline-flex" title={t('booth.viewHallPlan')}>
               <Link href={`/events/${eventSlug}/hallplan`} aria-label={t('booth.viewHallPlan')}><MapIcon /></Link>
@@ -219,6 +240,21 @@ export function LocationSection({ location, booths, eventSlug, conv, canEdit, pe
 
       {open && (
         <div className="p-3 sm:p-4">
+          {travel && (location.transport || location.accommodation) && (
+            <div className="mb-3 flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-5">
+              {location.transport && (
+                <span className="flex min-w-0 items-center gap-1.5"><TrainFront className="size-3.5 shrink-0 text-sky" aria-label={t('planner.transport')} /><span className="truncate">{location.transport}</span></span>
+              )}
+              {location.accommodation && (
+                <span className="flex min-w-0 items-center gap-1.5"><BedDouble className="size-3.5 shrink-0 text-sky" aria-label={t('planner.accommodation')} /><span className="truncate">{location.accommodation}</span></span>
+              )}
+            </div>
+          )}
+          {travel && (
+            <div className="mb-4 empty:hidden">
+              <LocationReceipts event={event!} location={location} canEdit={canEdit} />
+            </div>
+          )}
           <SortableContext items={booths.map((b) => b.id)} strategy={rectSortingStrategy}>
             {booths.length === 0 ? (
               canEdit ? (
@@ -245,6 +281,10 @@ export function LocationSection({ location, booths, eventSlug, conv, canEdit, pe
             )}
           </SortableContext>
         </div>
+      )}
+
+      {travel && plannerOpen && (
+        <CityPlannerDialog open={plannerOpen} onOpenChange={setPlannerOpen} event={event!} location={location} />
       )}
     </section>
   )

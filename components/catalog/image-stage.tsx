@@ -48,6 +48,10 @@ interface Props {
   onDrawn?: (r: Rect) => void
   onBackgroundTap?: () => void
   onScaleChange?: (s: number) => void
+  /** Natural width / height of the picture, once loaded. */
+  onAspect?: (aspect: number) => void
+  /** Horizontal touch swipe at 1× zoom (1 = next, -1 = previous). */
+  onSwipe?: (dir: 1 | -1) => void
   children?: ReactNode
   className?: string
 }
@@ -56,7 +60,7 @@ const MIN = 1
 const MAX = 8
 
 export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
-  { src, alt, mode = 'select', fill = false, wheelZoom = false, splitCount, onDrawn, onBackgroundTap, onScaleChange, children, className },
+  { src, alt, mode = 'select', fill = false, wheelZoom = false, splitCount, onDrawn, onBackgroundTap, onScaleChange, onAspect, onSwipe, children, className },
   ref,
 ) {
   const outer = useRef<HTMLDivElement>(null)
@@ -142,6 +146,8 @@ export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
   const pts = useRef(new Map<number, { x: number; y: number }>())
   const g = useRef<{
     kind: 'none' | 'pan' | 'draw' | 'pinch'
+    /** A single-finger touch pan that may turn into a page swipe. */
+    swipe?: boolean
     startX: number; startY: number; moved: boolean
     t0: { s: number; x: number; y: number }
     drawFrom?: { x: number; y: number }
@@ -173,7 +179,7 @@ export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
       const from = toPct(e.clientX, e.clientY)
       g.current = { kind: 'draw', startX: p.x, startY: p.y, moved: false, t0: tRef.current, drawFrom: from }
     } else {
-      g.current = { kind: 'pan', startX: p.x, startY: p.y, moved: false, t0: tRef.current }
+      g.current = { kind: 'pan', startX: p.x, startY: p.y, moved: false, t0: tRef.current, swipe: e.pointerType !== 'mouse' }
     }
   }
 
@@ -223,6 +229,10 @@ export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
       const r = live
       setLive(null)
       if (r && r.w > 1.2 && r.h > 1.2) onDrawn?.(r)
+    } else if (cur.kind === 'pan' && cur.moved && cur.swipe && cur.t0.s <= 1.001 && onSwipe) {
+      const p = local(e)
+      const dx = p.x - cur.startX, dy = p.y - cur.startY
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) onSwipe(dx < 0 ? 1 : -1)
     } else if (cur.kind === 'pan' && !cur.moved) {
       const now = Date.now()
       const onRegion = !!downTarget.current?.closest('[data-region]')
@@ -268,7 +278,7 @@ export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
           alt={alt}
           draggable={false}
           className="pointer-events-none block h-full w-full rounded-[3px] bg-white/5 object-contain shadow-elevated"
-          onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) setAspect(i.naturalWidth / i.naturalHeight) }}
+          onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth) { setAspect(i.naturalWidth / i.naturalHeight); onAspect?.(i.naturalWidth / i.naturalHeight) } }}
           onError={() => setFailed(true)}
         />
         {splitCount && splitCount > 1 && Array.from({ length: splitCount - 1 }, (_, i) => (

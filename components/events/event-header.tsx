@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, Ticket, Plane } from 'lucide-react'
+import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, Ticket, Plane, Upload, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { countdown, formatDateRange, formatMoney } from '@/lib/format'
@@ -16,14 +16,22 @@ interface Props {
   canShare: boolean
   onEdit: () => void
   onShare: () => void
+  /** Travel extras — each button renders only when its handler is passed. */
+  onMap?: () => void
+  onImport?: () => void
+  onParticipants?: () => void
 }
 
-export function EventHeader({ event, canEdit, canShare, onEdit, onShare }: Props) {
+const ghostCls = 'h-10 border-white/15 bg-white/5 font-semibold text-white hover:bg-white/10 hover:text-white'
+
+export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, onImport, onParticipants }: Props) {
   const { t, locale } = useT()
   const conv = event.type === 'convention'
   const slug = event.slug ?? event.id
   const cd = countdown(event.date, event.dateTo, locale)
   const dateLabel = formatDateRange(event.date, event.dateTo, locale)
+  // Many travel actions → icon-only secondary buttons on phones so they fit one row.
+  const compact = !!(onParticipants || onImport)
 
   return (
     <div className={cn('relative overflow-hidden rounded-2xl border p-5 sm:p-7', conv ? 'cover-conv border-conv/25' : 'cover-travel border-sky/20')}>
@@ -68,9 +76,24 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare }: Props
               <Link href={`/events/${slug}/hallplan`}><MapIcon />{t('event.hallPlan')}</Link>
             </Button>
           )}
+          {onMap && (
+            <Button className="h-10 flex-1 font-semibold grad-primary sm:flex-none" onClick={onMap}>
+              <MapIcon />{t('map.button')}
+            </Button>
+          )}
+          {onParticipants && (
+            <Button variant="outline" className={cn(ghostCls, 'max-sm:w-10 max-sm:px-0')} onClick={onParticipants} aria-label={t('participants.title')} title={t('participants.title')}>
+              <Users /><span className="max-sm:sr-only">{t('participants.title')}</span>
+            </Button>
+          )}
+          {onImport && (
+            <Button variant="outline" size="icon" className={cn(ghostCls, 'size-10')} onClick={onImport} aria-label={t('import.addTitle')} title={t('import.addTitle')}>
+              <Upload />
+            </Button>
+          )}
           {canShare && (
-            <Button variant="outline" className="h-10 flex-1 border-white/15 bg-white/5 font-semibold text-white hover:bg-white/10 hover:text-white sm:flex-none" onClick={onShare}>
-              <Share2 />{t('sharing.share')}
+            <Button variant="outline" className={cn(ghostCls, compact ? 'max-sm:w-10 max-sm:px-0' : 'flex-1 sm:flex-none')} onClick={onShare} aria-label={t('sharing.share')}>
+              <Share2 /><span className={cn(compact && 'max-sm:sr-only')}>{t('sharing.share')}</span>
             </Button>
           )}
           {canEdit && (

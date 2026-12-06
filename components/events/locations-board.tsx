@@ -189,6 +189,7 @@ export function LocationsBoard({ event, canEdit, personId, showMoney, onAddBooth
             return (
               <LocationSection
                 key={loc.id}
+                event={event}
                 location={loc}
                 booths={booths}
                 eventSlug={eventSlug}

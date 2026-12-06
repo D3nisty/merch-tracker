@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Ticket, Plane, Loader2, Globe, Lock, Check } from 'lucide-react'
+import { ArrowLeft, Ticket, Plane, Loader2, Globe, Lock, Check, FileSpreadsheet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { api, errorMessage } from '@/lib/api'
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
+import { ImportTravelDialog } from '@/components/travel/import-travel-dialog'
 
 type EventType = 'convention' | 'travel'
 
@@ -30,6 +31,7 @@ export function CreateEventForm() {
   const [isPublic, setIsPublic] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [showImport, setShowImport] = useState(false)
 
   // Visibility default comes from the admin-configurable instance setting.
   useEffect(() => {
@@ -70,7 +72,13 @@ export function CreateEventForm() {
       <Link href="/" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" />{t('common.back')}
       </Link>
-      <h1 className="text-2xl font-bold lg:text-3xl">{t('createEvent.title')}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold lg:text-3xl">{t('createEvent.title')}</h1>
+        <Button type="button" variant="outline" className="h-10 border-sky/40 text-sky hover:bg-sky/10 hover:text-sky" onClick={() => setShowImport(true)}>
+          <FileSpreadsheet />{t('import.button')}
+        </Button>
+      </div>
+      <ImportTravelDialog open={showImport} onOpenChange={setShowImport} />
 
       <form onSubmit={submit} className="mt-8 space-y-8">
         <fieldset>

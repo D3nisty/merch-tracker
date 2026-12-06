@@ -33,13 +33,13 @@ No legacy gray/purple bridge — use tokens directly. Person colour dots: `perso
 - [x] Events store (`stores/events.ts`) — Zustand + immer, same getters/actions
 - [x] Event create
 - [x] Event detail — convention overview, halls/booth tiles, dnd-kit reorder (incl. cross-hall), add hall/booth, edit event, QR scanner (`components/events/*`)
-- [ ] Event detail travel views (today / timetable / calendar) — overview only so far
+- [x] Event detail travel views: Today / Overview / Timetable / Calendar toggle in `?view=` (`plan` = overview), `components/travel/trip-views.tsx`
 - [x] Booth detail (`components/booth/*`): items list, product dialog, discounts, presets, edit/share booth, admin breakdown
 - [x] Catalog picker redesign (`components/catalog/*`): zoom/pan stage, Select/Draw, movable/resizable regions, shared item form, OCR keeps currency, fullscreen + mobile sheet, article gallery restored, receipts, 3-step upload
 - [x] Hall plan + OCR setup + floor plan dialog (`components/hallplan/*`), QR scanner
-- [ ] Receipts / settlements, city planner, itinerary editor, trip map, import
+- [x] Receipts / settlements / participants, city planner, itinerary editor, trip map (OSM tiles — CARTO now needs a key), Excel/CSV import (`components/travel/*`, `lib/itinerary-import.ts`)
 - [x] Share / invite modals + invite landing pages (event + booth)
-- [ ] Account, admin pages (users, groups, persons, permissions, settings)
+- [x] Account, admin pages — route group `app/(app)/(settings)/` with one guarded layout + Settings menu; views in `components/settings/*`, export in `lib/export.ts`
 - [ ] Delete `legacy-nuxt/`, rewrite `.claude/CLAUDE.md` for the Next stack
 
 ## Legacy bugs fixed in the port
@@ -53,11 +53,15 @@ No legacy gray/purple bridge — use tokens directly. Person colour dots: `perso
 - Per-person breakdown used the product creator instead of marks.
 - Floor-plan uploads in the OCR setup deleted earlier pages' files; layout page images were orphaned on hall/event delete.
 - Uploaded floor plans were never shown (UploadFloorPlanModal unused); booths without a number vanished from the map; replicated booths could be lost (one stale layout write per booth); hall totals summed all currencies as €.
+- City receipts charged shop products once per receipt (two paid receipts in a city = double debt). Shop items now settle only on the city's first paid receipt (`productReceiptId`).
+- Itinerary edit affordances were gated on role instead of event edit permission; xlsx reader could swallow cells after an empty one; timezone could shift dates a day; city names went into map popups as raw HTML; `.xls` failed silently.
+- xlsx export: duplicate/over-long sheet names, control characters and a missing required fill made Excel reject files.
 
 ## Catalog picker notes
 - `ImageStage` (components/catalog/image-stage.tsx) is the shared zoom/pan surface: overlays use image-percent coords inside the transformed box. Ctrl/⌘+wheel zooms inline, plain wheel in fullscreen.
 - One "item" = all products sharing an exact rectangle (one row per size). Moving a box updates every variant.
 - The upload dialog broadcasts `mt:images-uploaded` so the tabs jump to the new page/article/receipt.
+- Built from real use (DoKomi 2026: ~30 unnamed prints per collage page, section prices): list rows show a crop of the region; after creating a drawn item the viewer returns to Draw and the next box inherits sizes/prices/category/currency; an empty name becomes `<Category> <n>`; touch swipe at 1× flips pages.
 
 ## Reorder / immer notes
 - `reorderLocations` / `reorderBooths` do NOT update local state: apply the new order with
