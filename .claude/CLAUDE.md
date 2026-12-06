@@ -134,6 +134,16 @@ Public contract for the booth page is [`components/catalog/index.tsx`](../compon
 - **Upload** ([`upload-dialog.tsx`](../components/catalog/upload-dialog.tsx)): 3-step dialog (files/camera/URL → details → done), background EXIF GPS, then broadcasts `window` event **`mt:images-uploaded`** (`{ boothId, type, ids }`); `useUploadedJump()` in `use-media.ts` makes the tabs jump to the new page/article/receipt.
 - `image-actions.tsx`: shared "⋯" menu (rename, split sections, replace, move to another booth, open photo location in Google Maps, delete). Catalog page order is drag-and-drop (dnd-kit) and persists via `reorderImages`.
 
+## Offline mode + PWA (`public/sw.js`, `lib/offline.ts`, `components/pwa/*`)
+- **Service worker** `public/sw.js` (registered in production only, from `components/providers.tsx`). Caches: `kaimono-static-v1` (`/_next/static`, icons; cache-first), `kaimono-media-v1` (`/uploads/*` + remote images; cache-first), `kaimono-pages-v1` (page HTML keyed by pathname without query; network-first) and `kaimono-data-v1` (allow-listed read-only API GETs; network-first). Network-first gives up after 4 s when a cached copy exists. RSC requests are never cached — offline they fail and Next falls back to a full navigation served from the pages cache. Uncached API → 503 with `x-kaimono-offline`, uncached page → a small offline page. **Cache names are duplicated in `lib/offline.ts` — keep them in sync.**
+- **"Save offline"** (`SaveOfflineButton` in the event header) → `saveEventOffline()`: fetches every page of the event (+ the `/_next/static` chunks referenced in their HTML), the event/settings/persons/rate API responses and every catalog/article/receipt image, booth icon, floor plan and layout page into those caches. Per-device record in localStorage `kaimono:offline-saved`.
+- **Offline marks**: `setMark` in `stores/events.ts` catches network errors (`isNetworkError`: TypeError / `ApiError.status === 0`), applies the mark locally (`applyLocalMark`) and queues it (`enqueueMark`, localStorage `kaimono:offline-queue`, merged per product+person). `fetchEvent` re-applies pending marks so a cached event still shows them. `OfflineStatus` (top bar) flushes the queue on reconnect / every 30 s, then refetches the event. Only marks are queued — other mutations show `offline.requestFailed` (`lib/api.ts` maps fetch failures to `ApiError(0, …)`).
+- **Logout** calls `clearOfflineUserData()` (drops pages/data caches, queue, saved records).
+- **Installable**: `app/manifest.ts` + `public/icons/*` (regenerate from `public/favicon.svg`).
+
+## Hall plan route (`components/hallplan/route.ts`, `route-panel.tsx`)
+"My route" on the hall plan page (`?route=1`, linked from the convention event header): booths where the viewer marked items, must-haves first, then hall → layout page → nearest-neighbour + 2-opt walk from an optional start point; unmapped booths last. Visited state + start point per device in localStorage `kaimono:route:<eventId>`. Booth ↔ map-box matching is shared via `matchPlanItems()` in `components/hallplan/layout.ts`.
+
 ## Database Schema
 | Table | Purpose |
 |-------|---------|

@@ -5,6 +5,32 @@ import { immer } from 'zustand/middleware/immer'
 import { api } from '@/lib/api'
 import { useCurrencyStore } from '@/stores/currency'
 import type { Person } from '@/stores/persons'
+import { enqueueMark, isNetworkError, pendingMarks, type MarkFlags } from '@/lib/offline'
+
+// Apply a mark locally (offline queue / optimistic). Mirrors the server: a mark with
+// both flags false disappears, quantity defaults to 1.
+function applyLocalMark(ev: Event, productId: string, flags: MarkFlags) {
+  const viewer = ev.viewerPersonId ?? null
+  const pid = flags.personId ?? viewer
+  if (!pid) return
+  for (const loc of ev.locations ?? []) {
+    for (const booth of loc.booths ?? []) {
+      const p = booth.products?.find(x => x.id === productId)
+      if (!p) continue
+      const marks = (p.marks ?? []).map(m => ({ ...m }))
+      const cur = marks.find(m => m.personId === pid)
+      const next = {
+        personId: pid,
+        isPlanned: flags.isPlanned ?? cur?.isPlanned ?? false,
+        isPurchased: flags.isPurchased ?? cur?.isPurchased ?? false,
+        quantity: Math.max(1, flags.quantity ?? cur?.quantity ?? 1),
+      }
+      const rest = marks.filter(m => m.personId !== pid)
+      p.marks = next.isPlanned || next.isPurchased ? [...rest, next] : rest
+      if (pid === viewer) { p.isPlanned = next.isPlanned; p.isPurchased = next.isPurchased }
+    }
+  }
+}
 
 // Format an event's date range for display. Returns:
 //   - ''                  if no start date
@@ -837,7 +863,11 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
     set(s => { s.loading = true })
     try {
       const ev = await api<Event>(`/api/events/${id}`)
-      set(s => { s.currentEvent = ev })
+      set(s => {
+        s.currentEvent = ev
+        // Marks made offline and not yet synced: keep showing them (the response may be a cached copy).
+        for (const m of pendingMarks()) applyLocalMark(s.currentEvent as Event, m.productId, m.flags)
+      })
     } finally {
       set(s => { s.loading = false })
     }
@@ -1132,10 +1162,27 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
   // per-person count (defaults to 1 server-side when omitted on first mark;
   // preserved on subsequent updates unless explicitly overridden).
   setMark: async (productId, flags) => {
-    const res = await api<MarkResponse>(
-      `/api/products/${productId}/marks`,
-      { method: 'POST', body: flags },
-    )
+    let res: MarkResponse
+    try {
+      res = await api<MarkResponse>(
+        `/api/products/${productId}/marks`,
+        { method: 'POST', body: flags },
+      )
+    } catch (e) {
+      if (!isNetworkError(e)) throw e
+      // No connection (convention hall): remember it, show it now, sync later.
+      enqueueMark(productId, flags)
+      let marks: ProductMark[] = []
+      set(s => {
+        if (!s.currentEvent) return
+        applyLocalMark(s.currentEvent as Event, productId, flags)
+        for (const loc of s.currentEvent.locations ?? []) for (const b of loc.booths ?? []) {
+          const p = b.products?.find(x => x.id === productId)
+          if (p) marks = (p.marks ?? []).map(m => ({ ...m }))
+        }
+      })
+      return { productId, marks, aggregate: { isPlanned: marks.some(m => m.isPlanned), isPurchased: marks.some(m => m.isPurchased) } }
+    }
     set(s => {
       if (!s.currentEvent?.locations) return
       // Derive the viewer's `isPlanned`/`isPurchased` from the FRESH server

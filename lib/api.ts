@@ -43,16 +43,29 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     body = JSON.stringify(opts.body)
     headers['content-type'] = 'application/json'
   }
-  const res = await fetch(buildUrl(path, opts.query), {
-    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-    headers,
-    body,
-    signal: opts.signal,
-    credentials: 'same-origin',
-  })
+  let res: Response
+  try {
+    res = await fetch(buildUrl(path, opts.query), {
+      method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+      headers,
+      body,
+      signal: opts.signal,
+      credentials: 'same-origin',
+    })
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e
+    // No connection: a readable message instead of "Failed to fetch". status 0 = offline.
+    const { translate, useLocaleStore } = await import('@/lib/i18n')
+    throw new ApiError(0, translate(useLocaleStore.getState().locale, 'offline.requestFailed'), null)
+  }
   const text = await res.text()
   let data: unknown = null
   if (text) { try { data = JSON.parse(text) } catch { data = text } }
+  if (!res.ok && res.headers.get('x-kaimono-offline')) {
+    // Answered by the service worker: offline and nothing cached for this request.
+    const { translate, useLocaleStore } = await import('@/lib/i18n')
+    throw new ApiError(0, translate(useLocaleStore.getState().locale, 'offline.requestFailed'), data)
+  }
   if (!res.ok) {
     const msg = (data as { message?: string } | null)?.message || res.statusText || 'Request failed'
     if (res.status === 401 && !opts.noAuthRedirect && !path.startsWith('/api/auth/') && typeof window !== 'undefined') {

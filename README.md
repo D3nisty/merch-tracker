@@ -20,6 +20,8 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 - **OCR booth-number detection**: Tesseract.js reads booth numbers off your floor plan image and pins them automatically
 - **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants. Zoom, pan and draw on touch screens too. *Serial drawing* for price lists with many unnamed prints: the next box inherits sizes, prices and category, and empty names are numbered automatically ("Print 4"). Swipe between catalog pages on mobile
 - **Shopping list**: Every item you drew on a booth's catalog pages in one list, with a crop of the picture — tap to jump to it
+- **Offline mode**: "Save offline" downloads an event (pages, catalog pictures, floor plans) for convention halls without reception; Plan / Bought marks made offline sync automatically when you're back online. Installable as an app (Add to Home Screen)
+- **My route**: Your planned booths highlighted on the hall plan in a walking order (must-haves first), with a next-stop card and visited ticks
 - **Article galleries**: Multiple price sources per item (shop name, price, link) with "planned" / "paid" tracking
 - **Receipt mode**: Tick off purchases against a checklist while standing at the booth
 - **Cost tracking**: Per-booth, per-event, per-currency totals, with optional conversion to a display currency (Visa or ECB/Frankfurter rates)

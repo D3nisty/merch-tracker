@@ -1,5 +1,6 @@
 'use client'
 
+import { OfflineStatus } from '@/components/pwa/offline-status'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useMemo } from 'react'
@@ -264,6 +265,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="ml-auto flex items-center gap-1.5">
+            <OfflineStatus />
             <Button variant="ghost" size="icon" className="md:hidden" aria-label="Search" onClick={() => openSearch()}><Search className="size-4" /></Button>
             <LanguageToggle />
             <ThemeToggle />

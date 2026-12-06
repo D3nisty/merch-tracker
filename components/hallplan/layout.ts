@@ -55,6 +55,41 @@ export function toLayout(pages: PlanPage[], dims: Record<string, { w: number; h:
 
 export const norm = (s: string | null | undefined) => (s ?? '').trim().toUpperCase()
 
+/** One box on a plan page: a layout entry (OCR / manual) or a legacy mapX/mapY booth. */
+export interface PlanItem {
+  key: string
+  rect: Rect
+  /** Index into the page's entries, or null for a legacy booth placed only via mapX/mapY. */
+  entryIdx: number | null
+  boothNr: string
+  booth?: Booth
+}
+
+/**
+ * Match layout entries to booths (by `boothId`, else by normalised booth number).
+ * Legacy booths positioned via mapX/mapY without a layout entry land on the first page.
+ */
+export function matchPlanItems(pages: PlanPage[], booths: Booth[]): { itemsByPage: PlanItem[][]; shownIds: Set<string> } {
+  const byId = new Map(booths.map(b => [b.id, b]))
+  const byNr = new Map<string, Booth>()
+  for (const b of booths) if (b.boothNr) byNr.set(norm(b.boothNr), b)
+  const shown = new Set<string>()
+  const out: PlanItem[][] = pages.map(p => p.booths.flatMap((e: PlanEntry, i): PlanItem[] => {
+    const booth = (e.boothId && byId.get(e.boothId)) || (e.boothNr ? byNr.get(norm(e.boothNr)) : undefined)
+    if (!booth && !e.boothNr) return []
+    if (booth) shown.add(booth.id)
+    return [{ key: `e${i}`, rect: { x: e.x, y: e.y, w: e.w, h: e.h }, entryIdx: i, boothNr: booth?.boothNr || e.boothNr, booth }]
+  }))
+  if (out[0]) {
+    for (const b of booths) {
+      if (shown.has(b.id) || b.mapX == null || b.mapY == null || !b.mapW || !b.mapH) continue
+      shown.add(b.id)
+      out[0].push({ key: `b${b.id}`, rect: { x: b.mapX, y: b.mapY, w: b.mapW, h: b.mapH }, entryIdx: null, boothNr: b.boothNr ?? '', booth: b })
+    }
+  }
+  return { itemsByPage: out, shownIds: shown }
+}
+
 export type BoothStatus = 'bought' | 'planned' | 'wanted' | 'empty'
 
 /** Viewer-perspective purchase status (the API substitutes the viewer's own marks into isPlanned/isPurchased). */

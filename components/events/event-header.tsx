@@ -1,7 +1,8 @@
 'use client'
 
+import { SaveOfflineButton } from '@/components/pwa/save-offline-button'
 import Link from 'next/link'
-import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, Ticket, Plane, Upload, Users } from 'lucide-react'
+import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, Ticket, Plane, Route, Upload, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { countdown, formatDateRange, formatMoney } from '@/lib/format'
@@ -31,7 +32,7 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
   const cd = countdown(event.date, event.dateTo, locale)
   const dateLabel = formatDateRange(event.date, event.dateTo, locale)
   // Many travel actions → icon-only secondary buttons on phones so they fit one row.
-  const compact = !!(onParticipants || onImport)
+  const compact = !!(onParticipants || onImport) || conv
 
   return (
     <div className={cn('relative overflow-hidden rounded-2xl border p-5 sm:p-7', conv ? 'cover-conv border-conv/25' : 'cover-travel border-sky/20')}>
@@ -76,6 +77,13 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
               <Link href={`/events/${slug}/hallplan`}><MapIcon />{t('event.hallPlan')}</Link>
             </Button>
           )}
+          {conv && (
+            <Button asChild variant="outline" className={cn(ghostCls, 'max-sm:w-10 max-sm:px-0')}>
+              <Link href={`/events/${slug}/hallplan?route=1`} aria-label={t('route.title')} title={t('route.title')}>
+                <Route /><span className="max-sm:sr-only">{t('route.title')}</span>
+              </Link>
+            </Button>
+          )}
           {onMap && (
             <Button className="h-10 flex-1 font-semibold grad-primary sm:flex-none" onClick={onMap}>
               <MapIcon />{t('map.button')}
@@ -91,6 +99,7 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
               <Upload />
             </Button>
           )}
+          <SaveOfflineButton event={event} className={ghostCls} />
           {canShare && (
             <Button variant="outline" className={cn(ghostCls, compact ? 'max-sm:w-10 max-sm:px-0' : 'flex-1 sm:flex-none')} onClick={onShare} aria-label={t('sharing.share')}>
               <Share2 /><span className={cn(compact && 'max-sm:sr-only')}>{t('sharing.share')}</span>

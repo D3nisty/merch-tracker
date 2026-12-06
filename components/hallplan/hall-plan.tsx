@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Eraser, Eye, EyeOff, Hand, List, Loader2, Map as MapIcon,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Eraser, Eye, EyeOff, Flag, Hand, List, Loader2, Map as MapIcon,
   Maximize, Maximize2, Minimize2, MapPin, Minus, Move, PencilRuler, Plus, ScanText, Search, Trash2, Upload, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -14,24 +14,18 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
-  boothStatus, computeOffset, incrementBoothNr, norm, planPages, replicatePreview, STATUS_STYLE, toLayout,
-  type PlanEntry, type PlanPage, type Rect, type ReplicateDirection,
+  boothStatus, computeOffset, incrementBoothNr, matchPlanItems, norm, planPages, replicatePreview, STATUS_STYLE, toLayout,
+  type PlanEntry, type PlanItem, type PlanPage, type Rect, type ReplicateDirection,
 } from './layout'
+import type { RouteMapState } from './route'
 
 type Mode = 'view' | 'arrange' | 'draw' | 'remove'
 type Handle = 'move' | 'nw' | 'ne' | 'sw' | 'se'
 
-interface Item {
-  key: string
-  rect: Rect
-  /** Index into the page's entries, or null for a legacy booth placed only via mapX/mapY. */
-  entryIdx: number | null
-  boothNr: string
-  booth?: Booth
-}
+type Item = PlanItem
 
 type Gesture =
-  | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; moved: boolean; tapKey: string | null }
+  | { type: 'pan'; sx: number; sy: number; ox: number; oy: number; moved: boolean; tapKey: string | null; pt?: { x: number; y: number } }
   | { type: 'pinch'; d0: number; cx: number; cy: number; z0: number; x0: number; y0: number }
   | { type: 'draw'; start: { x: number; y: number } }
   | { type: 'edit'; key: string; handle: Handle; start: { x: number; y: number }; orig: Rect; moved: boolean }
@@ -63,6 +57,10 @@ interface Props {
   onDeleteBooth: (booth: Booth) => void
   onOpenFloorPlan: () => void
   onOpenOcr: () => void
+  /** Route mode overlay ("My route"): stop numbers / states for this hall. Editing is off while set. */
+  route?: RouteMapState | null
+  /** Bring a booth into view (switches plan page if needed). Bump `seq` to re-trigger. */
+  focus?: { boothId: string; seq: number } | null
 }
 
 /**
@@ -73,8 +71,10 @@ interface Props {
  * draw, move/resize, tap).
  */
 export function HallPlan({
-  location, canEdit, selectedBoothId, onSelectBooth, onOpenBooth, onAddDetected, onDeleteBooth, onOpenFloorPlan, onOpenOcr,
+  location, canEdit: canEditProp, selectedBoothId, onSelectBooth, onOpenBooth, onAddDetected, onDeleteBooth, onOpenFloorPlan, onOpenOcr,
+  route = null, focus = null,
 }: Props) {
+  const canEdit = canEditProp && !route
   const { t } = useT()
   const updateLocation = useEventsStore(s => s.updateLocation)
   const createBooth = useEventsStore(s => s.createBooth)
@@ -120,27 +120,7 @@ export function HallPlan({
   const drawing = canEdit && (mode === 'draw' || !!placing)
 
   // ── Booth ↔ entry matching ──────────────────────────────────────────
-  const { itemsByPage, shownIds } = useMemo(() => {
-    const byId = new Map(booths.map(b => [b.id, b]))
-    const byNr = new Map<string, Booth>()
-    for (const b of booths) if (b.boothNr) byNr.set(norm(b.boothNr), b)
-    const shown = new Set<string>()
-    const out: Item[][] = pages.map(p => p.booths.flatMap((e: PlanEntry, i): Item[] => {
-      const booth = (e.boothId && byId.get(e.boothId)) || (e.boothNr ? byNr.get(norm(e.boothNr)) : undefined)
-      if (!booth && !e.boothNr) return []
-      if (booth) shown.add(booth.id)
-      return [{ key: `e${i}`, rect: { x: e.x, y: e.y, w: e.w, h: e.h }, entryIdx: i, boothNr: booth?.boothNr || e.boothNr, booth }]
-    }))
-    // Legacy: booths positioned via mapX/mapY without a layout entry land on the first page.
-    if (out[0]) {
-      for (const b of booths) {
-        if (shown.has(b.id) || b.mapX == null || b.mapY == null || !b.mapW || !b.mapH) continue
-        shown.add(b.id)
-        out[0].push({ key: `b${b.id}`, rect: { x: b.mapX, y: b.mapY, w: b.mapW, h: b.mapH }, entryIdx: null, boothNr: b.boothNr ?? '', booth: b })
-      }
-    }
-    return { itemsByPage: out, shownIds: shown }
-  }, [pages, booths])
+  const { itemsByPage, shownIds } = useMemo(() => matchPlanItems(pages, booths), [pages, booths])
 
   const items = useMemo(() => itemsByPage[curIdx] ?? [], [itemsByPage, curIdx])
   const unplaced = useMemo(() => {
@@ -377,7 +357,7 @@ export function HallPlan({
       }
     }
     const v = viewRef.current
-    gesture.current = { type: 'pan', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, moved: false, tapKey: key }
+    gesture.current = { type: 'pan', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, moved: false, tapKey: key, pt }
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -453,10 +433,14 @@ export function HallPlan({
       else setLiveEdit(null)
       return
     }
-    if (!g.moved) tap(g.tapKey)
+    if (!g.moved) tap(g.tapKey, g.pt)
   }
 
-  function tap(key: string | null) {
+  function tap(key: string | null, pt?: { x: number; y: number }) {
+    if (route?.picking) {
+      if (pt && W && H) route.onPickStart(curIdx, { x: Math.max(0, Math.min(W, pt.x)), y: Math.max(0, Math.min(H, pt.y)) })
+      return
+    }
     if (!key) { if (mode === 'view' && !placing) onSelectBooth(null); setArrangeSel(null); return }
     const it = items.find(i => i.key === key)
     if (!it) return
@@ -475,6 +459,21 @@ export function HallPlan({
       onAddDetected(it.boothNr, it.rect)
     }
   }
+
+  // Route list → focus a specific booth (by id, never by an empty booth number).
+  useEffect(() => {
+    if (!focus) return
+    for (let i = 0; i < itemsByPage.length; i++) {
+      const it = itemsByPage[i]!.find(x => x.booth?.id === focus.boothId)
+      if (!it) continue
+      if (i === curIdx && viewMode === 'map' && W && H && sizeRef.current.w) panTo(it.rect)
+      else focusRef.current = it.rect
+      setViewMode('map')
+      setPageIdx(i)
+      return
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.seq, focus?.boothId])
 
   function focusItem(boothNr: string, boothId?: string) {
     for (let i = 0; i < itemsByPage.length; i++) {
@@ -628,7 +627,11 @@ export function HallPlan({
                     className={cn('flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors', i === curIdx ? 'bg-conv/15 text-conv' : 'text-muted-foreground hover:text-foreground')}
                   >
                     {t('hallplan.mapLabel')} {i + 1}
-                    <span className="mono opacity-60">{itemsByPage[i]?.length ?? 0}</span>
+                    <span className="mono opacity-60">
+                      {route
+                        ? (itemsByPage[i] ?? []).filter(it => it.booth && route.byBooth.has(it.booth.id)).length
+                        : itemsByPage[i]?.length ?? 0}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -671,7 +674,8 @@ export function HallPlan({
             className={cn(
               'relative touch-none select-none overflow-hidden rounded-2xl border border-border bg-surface-2',
               fullscreen ? 'min-h-0 flex-1' : 'h-[62vh] min-h-[340px] max-h-[780px]',
-              drawing ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing',
+              drawing || route?.picking ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing',
+              route?.picking && 'ring-2 ring-conv',
             )}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -709,6 +713,41 @@ export function HallPlan({
                   const match = isMatch(it)
                   const sel = !!it.booth && it.booth.id === selectedBoothId
                   const arranged = arrangeSel === it.key
+                  if (route) {
+                    const rs = it.booth ? route.byBooth.get(it.booth.id) : undefined
+                    const label = it.boothNr || it.booth?.name || ''
+                    return (
+                      <div
+                        key={it.key}
+                        data-item={it.key}
+                        role={it.booth ? 'button' : undefined}
+                        tabIndex={it.booth ? 0 : -1}
+                        aria-label={it.booth ? `${rs ? `${rs.n}. ` : ''}${it.booth.name}${it.boothNr ? ` · ${it.boothNr}` : ''}` : undefined}
+                        title={it.booth ? it.booth.name : undefined}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(it.key) } }}
+                        className={cn(
+                          'absolute flex items-center justify-center overflow-hidden rounded-[3px] border-solid outline-none transition-[opacity,background-color] focus-visible:ring-2 focus-visible:ring-conv',
+                          !rs && it.booth && 'border-muted-foreground/40 bg-muted-foreground/10 opacity-50',
+                          !rs && !it.booth && 'border-muted-foreground/25 opacity-40',
+                          rs?.state === 'next' && 'z-[2] border-foreground bg-sky',
+                          rs?.state === 'must' && 'z-[1] border-must bg-must/85',
+                          rs?.state === 'stop' && 'z-[1] border-planned bg-planned/85',
+                          rs?.state === 'visited' && 'border-muted-foreground/60 bg-muted-foreground/25 opacity-75',
+                          rs?.state === 'done' && 'border-bought bg-bought/55 opacity-80',
+                          match && 'border-conv',
+                          sel && 'border-foreground',
+                        )}
+                        style={{
+                          left: pct(r.x, W), top: pct(r.y, H), width: pct(r.w, W), height: pct(r.h, H),
+                          borderWidth: `calc(${sel || match || rs?.state === 'next' ? 2.5 : 1.5}px * var(--inv))`,
+                        }}
+                      >
+                        {it.booth && !rs && (!showImage || match) && (
+                          <span className="mono pointer-events-none truncate px-0.5 font-bold leading-none text-muted-foreground" style={{ fontSize: labelSize(r, label) }}>{label}</span>
+                        )}
+                      </div>
+                    )
+                  }
                   const showLabel = !!it.booth || !showImage || match
                   let bg: string, border: string, color = '#fff', opacity = 1
                   if (it.booth) {
@@ -769,6 +808,46 @@ export function HallPlan({
                     </div>
                   )
                 })}
+
+                {/* Route: stop-number badges (constant on-screen size, centred on the booth) */}
+                {route && W > 0 && H > 0 && items.map(it => {
+                  const rs = it.booth ? route.byBooth.get(it.booth.id) : undefined
+                  if (!rs) return null
+                  const next = rs.state === 'next'
+                  const size = next ? 34 : 24
+                  return (
+                    <div
+                      key={`n${it.key}`}
+                      data-item={it.key}
+                      aria-hidden
+                      className={cn(
+                        'mono absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-solid font-bold leading-none shadow-elevated',
+                        next && 'z-[4] border-foreground bg-sky text-on-accent',
+                        rs.state === 'must' && 'z-[3] border-card bg-must text-white',
+                        rs.state === 'stop' && 'z-[3] border-card bg-planned text-on-accent',
+                        rs.state === 'visited' && 'z-[2] border-card bg-muted text-muted-foreground',
+                        rs.state === 'done' && 'z-[2] border-card bg-bought text-on-accent',
+                      )}
+                      style={{
+                        left: pct(it.rect.x + it.rect.w / 2, W), top: pct(it.rect.y + it.rect.h / 2, H),
+                        width: `calc(${size}px * var(--inv))`, height: `calc(${size}px * var(--inv))`,
+                        fontSize: `calc(${next ? 15 : 11}px * var(--inv))`, borderWidth: `calc(2px * var(--inv))`,
+                      }}
+                    >
+                      {next && <span className="absolute inset-0 animate-ping rounded-full bg-sky/50 motion-reduce:hidden" />}
+                      {rs.state === 'done' ? <Check style={{ width: 'calc(13px * var(--inv))', height: 'calc(13px * var(--inv))' }} strokeWidth={3} /> : <span className="relative">{rs.n}</span>}
+                    </div>
+                  )
+                })}
+                {route?.start && route.start.page === curIdx && W > 0 && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-full text-conv drop-shadow"
+                    style={{ left: pct(route.start.x, W), top: pct(route.start.y, H) }}
+                  >
+                    <Flag style={{ width: 'calc(28px * var(--inv))', height: 'calc(28px * var(--inv))' }} fill="currentColor" strokeWidth={1.5} />
+                  </div>
+                )}
 
                 {[
                   live && { r: live, c: placing ? '#f59e0b' : '#818cf8', dash: true },
@@ -932,7 +1011,17 @@ export function HallPlan({
           </div>
 
           {/* Legend */}
-          {!fullscreen && (
+          {!fullscreen && route && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+              <LegendDot className="bg-sky" label={t('route.legendNext')} />
+              <LegendDot className="bg-must" label={t('route.legendMust')} />
+              <LegendDot className="bg-planned" label={t('route.legendStop')} />
+              <LegendDot className="bg-muted-foreground/40" label={t('route.legendVisited')} />
+              <LegendDot className="bg-bought" label={t('route.legendDone')} />
+              <span className="flex items-center gap-1.5"><span className="inline-block size-3 rounded-sm border border-muted-foreground/40 bg-muted-foreground/10" />{t('route.legendOther')}</span>
+            </div>
+          )}
+          {!fullscreen && !route && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
               <LegendDot className="bg-bought" label={t('hallplan.legendAllBought')} />
               <LegendDot className="bg-planned" label={t('hallplan.legendPlanned')} />
@@ -944,7 +1033,7 @@ export function HallPlan({
           )}
 
           {/* Booths not on this page */}
-          {!fullscreen && unplaced.length > 0 && (
+          {!fullscreen && !route && unplaced.length > 0 && (
             <div className="rounded-2xl border border-border-soft bg-card p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted-foreground">{t('hallplan.notOnMap')}</p>

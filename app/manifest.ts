@@ -1,0 +1,21 @@
+import type { MetadataRoute } from 'next'
+
+// Installable app ("Add to home screen") — pairs with the offline service worker in public/sw.js.
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: 'Kaimono',
+    short_name: 'Kaimono',
+    description: 'Plan and track merch purchases at anime conventions and travel destinations.',
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#0b1118',
+    theme_color: '#0b1118',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }
+}

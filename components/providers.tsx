@@ -8,6 +8,7 @@ import { useAuthStore, type AuthUser } from '@/stores/auth'
 import { usePersonsStore } from '@/stores/persons'
 import { useCurrencyStore } from '@/stores/currency'
 import { restoreLocale } from '@/lib/i18n'
+import { registerServiceWorker } from '@/lib/offline'
 
 function Boot({ initialUser }: { initialUser: AuthUser | null }) {
   // Seed the auth store synchronously on first render so the shell never
@@ -20,6 +21,7 @@ function Boot({ initialUser }: { initialUser: AuthUser | null }) {
 
   useEffect(() => {
     restoreLocale()
+    registerServiceWorker()
     usePersonsStore.getState().init()
     void useCurrencyStore.getState().fetchSettings()
   }, [])

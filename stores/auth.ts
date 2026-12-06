@@ -54,6 +54,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
   logout: async () => {
     try { await api('/api/auth/logout', { method: 'POST' }) } catch {}
+    // Shared devices: don't leave this user's cached events / queued marks behind.
+    const { clearOfflineUserData } = await import('@/lib/offline')
+    await clearOfflineUserData()
     set({ user: null })
   },
   updateMyProfile: async (data) => {

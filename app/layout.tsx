@@ -11,7 +11,8 @@ const plexMono = IBM_Plex_Mono({ subsets: ['latin'], variable: '--font-plex-mono
 export const metadata: Metadata = {
   title: { default: 'Kaimono', template: '%s — Kaimono' },
   description: 'Plan and track merch purchases at anime conventions and travel destinations.',
-  icons: { icon: '/favicon.svg' },
+  icons: { icon: '/favicon.svg', apple: '/icons/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Kaimono', statusBarStyle: 'black-translucent' },
 }
 
 export const viewport: Viewport = { themeColor: '#38bdf8', width: 'device-width', initialScale: 1, viewportFit: 'cover' }
