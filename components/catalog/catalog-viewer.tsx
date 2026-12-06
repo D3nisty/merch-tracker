@@ -50,9 +50,11 @@ export interface CatalogViewerProps {
   onPage: (delta: number) => void
   fullscreen: boolean
   onFullscreen: (v: boolean) => void
+  /** Select (and zoom to) this item once the page has loaded. */
+  initialSelect?: string
 }
 
-export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount, onPage, fullscreen, onFullscreen }: CatalogViewerProps) {
+export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount, onPage, fullscreen, onFullscreen, initialSelect }: CatalogViewerProps) {
   const { t, locale } = useT()
   const updateProduct = useEventsStore(s => s.updateProduct)
   const createProduct = useEventsStore(s => s.createProduct)
@@ -65,7 +67,7 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
   const groups = useMemo(() => groupProducts(products), [products])
 
   const [mode, setMode] = useState<'select' | 'draw'>('select')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(initialSelect ?? null)
   const [panel, setPanel] = useState<Panel>({ kind: 'list' })
   const [filter, setFilter] = useState<Filter>('all')
   const [scale, setScale] = useState(1)
@@ -116,6 +118,21 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
     const n = groups.filter(g => (g.variants[0]?.category ?? '') === category).length + 1
     return `${category || t('picker.item')} ${n}`
   }, [groups, t])
+
+  // Coming from the shopping list: zoom to the item once the picture has a size.
+  const focusedOnce = useRef(false)
+  useEffect(() => {
+    if (!initialSelect || !aspect || focusedOnce.current) return
+    const g = groups.find(x => x.key === initialSelect)
+    if (!g?.rect) return
+    focusedOnce.current = true
+    const r = g.rect
+    requestAnimationFrame(() => {
+      stage.current?.focus(r)
+      document.getElementById(`item-${image.id}-${g.key}`)?.scrollIntoView({ block: 'nearest' })
+      root.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    })
+  }, [initialSelect, aspect, groups, image.id])
 
   const addRectAtCenter = () => {
     startNew({ x: 40, y: 40, w: 20, h: 20 })
@@ -501,7 +518,7 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
       ref={root}
       tabIndex={-1}
       className={cn(
-        'outline-none',
+        'scroll-mt-24 outline-none',
         fullscreen
           ? 'fixed inset-0 z-50 flex flex-col bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_380px]'
           : 'overflow-hidden rounded-2xl border border-border-soft bg-card lg:grid lg:h-[min(80vh,860px)] lg:grid-cols-[minmax(0,1fr)_360px]',

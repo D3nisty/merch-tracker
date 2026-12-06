@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
   ChevronRight, ShoppingBag, Camera, Pencil, Share2, MoreHorizontal, Map, Trash2, ExternalLink,
-  ImagePlus, Loader2, ArrowLeft, SearchX,
+  ImagePlus, Loader2, ArrowLeft, SearchX, Plus,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
-import { CatalogTab, ArticlesTab, ReceiptsTab, UploadImagesDialog } from '@/components/catalog'
+import { CatalogTab, ArticlesTab, ReceiptsTab, ShoppingList, UploadImagesDialog, type CatalogFocus } from '@/components/catalog'
 import { ItemsList } from '@/components/booth/items-list'
 import { ProductDialog } from '@/components/booth/product-dialog'
 import { DiscountsCard } from '@/components/booth/discounts-card'
@@ -84,7 +84,10 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
 
   const tabParam = params.get('tab') as Tab | null
   const tab: Tab = tabParam && TABS.includes(tabParam) ? tabParam : 'items'
-  const setTab = (next: Tab) => {
+  // Page/article (+ region) to open when jumping from the shopping list.
+  const [focus, setFocus] = useState<CatalogFocus | null>(null)
+  const setTab = (next: Tab, f: CatalogFocus | null = null) => {
+    setFocus(f)
     const sp = new URLSearchParams(params.toString())
     if (next === 'items') sp.delete('tab'); else sp.set('tab', next)
     const qs = sp.toString()
@@ -319,8 +322,20 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
               )}
               {isAdmin && <PersonBreakdown booth={booth} />}
             </aside>
-            <div className="order-1 min-w-0">
-              <ItemsList
+            <div className="order-1 flex min-w-0 flex-col gap-4">
+              <ShoppingList
+                booth={booth}
+                canMark={canMark}
+                onOpen={(f) => setTab((booth.images ?? []).find(i => i.id === f.imageId)?.imageType === 'article' ? 'articles' : 'catalog', f)}
+              />
+              {standalone.length === 0 && products.some(p => p.catalogImageId) ? (
+                // Everything lives on catalog pages: just a compact way to add a plain product.
+                canEdit && (
+                  <button type="button" onClick={() => setProductDialog({ open: true, product: null })} className="flex min-h-11 items-center gap-2 self-start rounded-xl border border-dashed border-border px-4 text-sm font-semibold text-muted-foreground hover:border-sky hover:text-foreground">
+                    <Plus className="size-4" />{t('booth.addProduct')}
+                  </button>
+                )
+              ) : <ItemsList
                 products={standalone}
                 canEdit={canEdit}
                 canMark={canMark}
@@ -329,12 +344,12 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
                 onAdd={() => setProductDialog({ open: true, product: null })}
                 onEdit={(p) => setProductDialog({ open: true, product: p })}
                 onDelete={setDeleteTarget}
-              />
+              />}
             </div>
           </div>
         )}
-        {tab === 'catalog' && <CatalogTab booth={booth} canEdit={canEdit} canMark={canMark} />}
-        {tab === 'articles' && <ArticlesTab booth={booth} canEdit={canEdit} canMark={canMark} />}
+        {tab === 'catalog' && <CatalogTab booth={booth} canEdit={canEdit} canMark={canMark} focus={focus} />}
+        {tab === 'articles' && <ArticlesTab booth={booth} canEdit={canEdit} canMark={canMark} focus={focus} />}
         {tab === 'receipts' && <ReceiptsTab booth={booth} canEdit={canEdit} canMark={canMark} />}
       </div>
 

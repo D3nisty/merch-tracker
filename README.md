@@ -1,9 +1,9 @@
 # MerchTracker
 
-Plan your merch purchases for anime conventions and travel destinations. Upload catalog pages, draw rectangles on items, mark them off as you buy them, compare prices across shops, and track per-booth spending — all in a self-hosted Nuxt 4 + SQLite app.
+Plan your merch purchases for anime conventions and travel destinations. Upload catalog pages, draw rectangles on items, mark them off as you buy them, compare prices across shops, and track per-booth spending — all in a self-hosted Next.js + SQLite app.
 
 ![Two modes](https://img.shields.io/badge/modes-Convention%20%2F%20Travel-purple)
-![Nuxt 4](https://img.shields.io/badge/nuxt-4-00DC82)
+![Next.js 16](https://img.shields.io/badge/next.js-16-000000)
 ![SQLite](https://img.shields.io/badge/db-SQLite-003B57)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
@@ -15,17 +15,25 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 - **Travel mode**: Countries / Cities → Shops with date ranges
 - **Interactive hall plans**: Upload a floor plan image, click to drop booth markers, drag to reposition
 - **OCR booth-number detection**: Tesseract.js reads booth numbers off your floor plan image and pins them automatically
-- **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants
+- **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants. Zoom, pan and draw on touch screens too
+- **Shopping list**: Every item you drew on a booth's catalog pages in one list, with a crop of the picture — tap to jump to it
 - **Article galleries**: Multiple price sources per item (shop name, price, link) with "planned" / "paid" tracking
 - **Receipt mode**: Tick off purchases against a checklist while standing at the booth
-- **Cost tracking**: Per-booth, per-event, per-currency totals
+- **Cost tracking**: Per-booth, per-event, per-currency totals, with optional conversion to a display currency (Visa or ECB/Frankfurter rates)
+- **Booth discounts**: "Buy N get M free" and "N for a fixed price" rules applied automatically to your totals
+- **Travel planner**: Day-by-day itinerary (Today / Timetable / Calendar views), city planner, trip map, Excel/CSV import
+- **Shared receipts & settlements**: Attach city receipts, assign items to travel companions, see who owes whom
+- **Global search**: ⌘K / Ctrl+K palette across events, booths, products, itinerary and files
 - **User accounts**: Admin / editor / regular-user roles, scrypt-hashed passwords, httpOnly session cookies
 - **Public / private events**: Mark an event public for anyone-can-view, or keep it private to you and people you invite
 - **Per-event sharing**: Invite individual users or whole groups to view or edit specific events
-- **Magic-link invites**: Generate a shareable URL — the recipient signs up (or signs in) and is auto-added to the event with the level you chose
+- **Booth-level sharing**: Give someone access to a single booth (e.g. an artist editing their own booth) without exposing the whole event
+- **Magic-link invites**: Generate a shareable URL — the recipient signs up (or signs in) and is auto-added to the event (or booth) with the level you chose
 - **Groups**: Create named groups, add members, share events with the whole group at once
+- **Per-person marks**: Everyone marks what *they* plan to buy and have bought, with their own quantities and totals
 - **Per-product privacy**: Products you add to a shared event are visible only to you + the event owner + edit-share collaborators — other view-share users don't see your "wishlist" items
-- **Admin user management**: Admins can create users, change roles, reset passwords from `/admin/users`
+- **Export**: Download your purchases as CSV or Excel
+- **Admin user management**: Admins can create users, change roles, reset passwords from `/admin/users`; bulk-grant permissions from `/admin/permissions`
 - **Guest view**: Browse public events without an account — personal info, paid status, and spent totals are hidden
 - **i18n**: English + German throughout
 
@@ -63,9 +71,11 @@ docker compose up -d --build
 
 The app is now running on **http://localhost:3000**.
 
+> The container runs in production mode, so session cookies are marked `Secure`. Chrome and Firefox accept them on `http://localhost` (Safari may not), but from any other host you need HTTPS in front of the app (see [Behind a reverse proxy](#behind-a-reverse-proxy-caddy--nginx--traefik)).
+
 ### 4. Sign in
 
-Open `http://localhost:3000/login` and use the credentials from your `.env` (or the random one from the logs). Change it in **Account** → **Change password** afterwards.
+Open `http://localhost:3000/login` and use the credentials from your `.env` (or the random one from the logs). Change it in **Settings** → **Account** → **Change password** afterwards.
 
 ---
 
@@ -75,7 +85,7 @@ The compose file creates two bind-mounted directories in your project root:
 
 ```
 ./data/        — SQLite database (merch-tracker.db + WAL files)
-./uploads/     — Uploaded catalog and floor-plan images
+./uploads/     — Uploaded catalog, receipt, floor-plan and attachment files
 ```
 
 Back these up to preserve your data. Everything else is ephemeral.
@@ -84,17 +94,20 @@ Back these up to preserve your data. Everything else is ephemeral.
 
 ## Configuration
 
-All settings are environment variables. The compose file already wires `env_file: .env` so anything in `.env` is passed straight into the container.
+All settings are environment variables. The compose file reads an optional `.env` (`env_file` with `required: false`), so anything in `.env` is passed straight into the container.
 
 | Variable | Purpose | Default |
 |---|---|---|
 | `ADMIN_DEFAULT_USERNAME` | First-run admin username | `admin` |
 | `ADMIN_DEFAULT_PASSWORD` | First-run admin password (only used if the `users` table is empty) | random, printed once |
-| `UPLOAD_DIR` | Where uploaded images are written | `/app/uploads` (set by compose) |
-| `HOST` | Listen address | `0.0.0.0` |
+| `DB_PATH` | SQLite database file | `/app/data/merch-tracker.db` in the image, `./data/merch-tracker.db` locally |
+| `UPLOAD_DIR` | Where uploaded files are written | `/app/uploads` in the image, `./public/uploads` locally |
+| `HOSTNAME` | Listen address | `0.0.0.0` |
 | `PORT` | Listen port | `3000` |
 
-`ADMIN_DEFAULT_*` are only consulted on the very first run when no users exist. After that, change passwords through the **Account** page or by editing the DB directly.
+`ADMIN_DEFAULT_*` are only consulted on the very first run when no users exist. After that, change passwords through the **Account** page or with the reset script below.
+
+Exchange-rate provider and display currency are set in the app by an admin under **Settings** → **App settings** (`/admin/settings`).
 
 ---
 
@@ -107,7 +120,7 @@ git pull
 docker compose up -d --build
 ```
 
-The DB schema auto-migrates additive columns on startup (idempotent `ALTER TABLE`).
+The DB schema auto-migrates on startup (idempotent `CREATE TABLE IF NOT EXISTS` / additive `ALTER TABLE`).
 
 ### View logs
 
@@ -127,13 +140,13 @@ docker compose up -d --build
 
 Non-destructive — keeps all your events/booths/products, only rewrites the admin password hash and clears active sessions.
 
-Local:
+Local (requires a `.env` file — the script runs with `node --env-file=.env`):
 
 ```bash
 npm run reset-admin
 ```
 
-Docker (host has Node installed):
+Docker (host has Node and the project's dependencies installed):
 
 ```bash
 docker compose stop merch-tracker
@@ -141,15 +154,14 @@ npm run reset-admin                  # writes to ./data/merch-tracker.db via the
 docker compose start merch-tracker
 ```
 
-Docker (host has no Node — run the script inside the container):
+Docker (host has no Node — run the script inside the container; the image ships `scripts/` and `better-sqlite3`):
 
 ```bash
-docker compose up -d --build         # rebuild once to bake scripts/ and better-sqlite3 into the image
 docker compose exec merch-tracker \
   node /app/scripts/reset-admin.mjs /app/data/merch-tracker.db
 ```
 
-The script reads `ADMIN_DEFAULT_USERNAME` / `ADMIN_DEFAULT_PASSWORD` from `.env`. Change those first if you want a different value.
+The script reads `ADMIN_DEFAULT_USERNAME` / `ADMIN_DEFAULT_PASSWORD` from the environment (`.env` locally; inside the container they come from the compose `env_file`, so restart the container after editing `.env`). Change those first if you want a different value.
 
 If you'd rather wipe the database entirely (loses everything):
 
@@ -161,7 +173,7 @@ docker compose up -d --build
 
 ### Behind a reverse proxy (Caddy / nginx / Traefik)
 
-The app listens on plain HTTP. Terminate TLS at the proxy and forward to `http://merch-tracker:3000`. Sessions use `Secure` cookies in production (`!import.meta.dev`), so HTTPS at the edge is required for cookies to stick.
+The app listens on plain HTTP. Terminate TLS at the proxy and forward to `http://merch-tracker:3000`. Session cookies are `Secure` whenever `NODE_ENV=production` (always the case in the Docker image), so HTTPS at the edge is required for cookies to stick.
 
 Caddy example:
 
@@ -175,7 +187,7 @@ merch.example.com {
 
 ## Development (without Docker)
 
-Requires Node 20+.
+Requires Node 20.9+ (the Docker image uses Node 22). `better-sqlite3` is a native module, so a C/C++ build toolchain may be needed if no prebuilt binary matches your platform.
 
 ```bash
 npm install
@@ -186,21 +198,24 @@ npm run dev            # http://localhost:3000
 Scripts:
 
 ```
-npm run dev         # Nuxt dev server with HMR
-npm run build       # Production build to .output/
-npm run preview     # Serve the production build locally
-npm run db:studio   # Drizzle Studio (DB browser)
+npm run dev          # Next.js dev server with hot reload
+npm run build        # Production build (standalone server in .next/standalone)
+npm run start        # Serve the production build (Secure cookies: use localhost or HTTPS)
+npm run lint         # Type check (tsc --noEmit)
+npm run gen:api      # Regenerate server/api-manifest.ts after adding/removing an API handler
+npm run db:studio    # Drizzle Studio (DB browser)
+npm run reset-admin  # Reset the admin password (see above)
 ```
 
 ---
 
 ## Tech stack
 
-- **[Nuxt 4](https://nuxt.com)** with Vue 3 Composition API
-- **[@nuxt/ui](https://ui.nuxt.com)** for components (Tailwind under the hood)
-- **[Pinia](https://pinia.vuejs.org)** for state
+- **[Next.js 16](https://nextjs.org)** (App Router) with **React 19** and TypeScript
+- **[Tailwind CSS v4](https://tailwindcss.com)** + **[shadcn/ui](https://ui.shadcn.com)** (Radix primitives), [lucide](https://lucide.dev) icons, [sonner](https://sonner.emilkowal.ski) toasts
+- **[Zustand](https://zustand.docs.pmnd.rs)** (+ immer) for state
 - **[Drizzle ORM](https://orm.drizzle.team)** + **[better-sqlite3](https://github.com/WiseLibs/better-sqlite3)**
-- **[Tesseract.js](https://github.com/naptha/tesseract.js)** for client-side OCR
+- **[Tesseract.js](https://github.com/naptha/tesseract.js)** for client-side OCR, **[qr-scanner](https://github.com/nimiq/qr-scanner)** for booth QR codes, **[Leaflet](https://leafletjs.com)** + OpenStreetMap for the trip map, **[dnd-kit](https://dndkit.com)** for drag-and-drop
 - **Rolled-in-house auth**: Node's built-in `scrypt` for password hashing, httpOnly cookie sessions. No third-party auth service, no extra dependencies.
 
 ---
@@ -208,16 +223,21 @@ npm run db:studio   # Drizzle Studio (DB browser)
 ## Project layout (high-level)
 
 ```
-app/         Nuxt frontend (pages, layouts, components, stores)
-server/      Nitro backend (API routes, DB, auth utilities, file server)
+app/         Next.js App Router: pages and layouts, the /api catch-all route, the /uploads file route
+components/  React components (shadcn/ui primitives in components/ui, one folder per feature area)
+stores/      Zustand stores (events, auth, persons, currency, ui)
+lib/         Fetch wrapper, i18n (en/de), formatting, export/import helpers
+hooks/       Shared React hooks
+server/      Backend: API handlers (server/api), DB schema + bootstrap, auth/permission utilities
+scripts/     API-manifest generator and the admin-password reset script
 data/        SQLite database (gitignored)
-public/      Static assets (uploads also land here in dev)
+public/      Static assets (uploads land in public/uploads in dev)
 .claude/     Notes for AI agents working on the codebase
-Dockerfile           Multi-stage build (Node 20-alpine)
+Dockerfile           Multi-stage build (Node 22-alpine, Next.js standalone output)
 docker-compose.yml   One-service compose definition with bind mounts
 ```
 
-For deeper details — schema, auth design, file-server architecture, known quirks — see [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
+For deeper details — schema, auth design, API/file-server architecture, known quirks — see [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
 
 ---
 
@@ -226,9 +246,11 @@ For deeper details — schema, auth design, file-server architecture, known quir
 | Action | Who can do it |
 |---|---|
 | View a public event | Anyone, even logged out |
-| View a private event | Admin, event owner, any user who has been shared with directly, any member of a group the event is shared with, or anyone holding a valid invite link |
+| View a private event | Admin, event owner, any user who has been shared with directly, any member of a group the event is shared with, or anyone who redeemed a valid invite link |
 | See another collaborator's products on a shared event | Only the product creator + event owner + admin + edit-share collaborators. View-only shares see the event owner's products plus their own |
-| Edit content in an event (add booths/products/upload images, mark items purchased) | Admin, `editor` role, event owner, any user with an `edit`-level share |
+| Edit content in an event (add booths/products, upload images) | Admin, `editor` role, event owner, any user with an `edit`-level share |
+| Edit content in a single booth | Anyone who can edit the event, plus users/groups with an `edit` share on that booth |
+| Mark items as planned / bought for yourself | Any logged-in user who can view the event |
 | Toggle public/private, share/unshare, mint/revoke invite links, delete the event | Admin or event owner only |
 | Create a new event | Any logged-in user (they become the owner) |
 | Manage users (create/delete/change role/reset password) | Admin only — `/admin/users` |

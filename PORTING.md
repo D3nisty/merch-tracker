@@ -1,7 +1,7 @@
 # Nuxt → Next.js port — conventions & status
 
-Branch `next-port`. The old Vue app lives in `legacy-nuxt/` as reference only
-(excluded from tsconfig) and is deleted once every screen is ported.
+Branch `next-port`. Every screen is ported; the old Vue app was removed from this
+branch (it is still on `main` / in git history for reference).
 
 ## Architecture
 
@@ -40,7 +40,8 @@ No legacy gray/purple bridge — use tokens directly. Person colour dots: `perso
 - [x] Receipts / settlements / participants, city planner, itinerary editor, trip map (OSM tiles — CARTO now needs a key), Excel/CSV import (`components/travel/*`, `lib/itinerary-import.ts`)
 - [x] Share / invite modals + invite landing pages (event + booth)
 - [x] Account, admin pages — route group `app/(app)/(settings)/` with one guarded layout + Settings menu; views in `components/settings/*`, export in `lib/export.ts`
-- [ ] Delete `legacy-nuxt/`, rewrite `.claude/CLAUDE.md` for the Next stack
+- [x] Delete `legacy-nuxt/`, rewrite `.claude/CLAUDE.md` for the Next stack
+- [x] Booth shopping list (`components/catalog/shopping-list.tsx`) on the Items tab: every catalog region + article in one list with region crops; tap → opens the page and zooms to the box
 
 ## Legacy bugs fixed in the port
 - Booth page `canEdit` was self-referential (`booth.canEdit ?? canEdit`) → always truthy. Use `booth.canEdit ?? event.canEdit`.

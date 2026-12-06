@@ -17,8 +17,10 @@ import { ReceiptsView } from './receipts-tab'
 import { UploadImagesDialog } from './upload-dialog'
 import { groupProducts, groupState, imageTitle } from './shared'
 import { useUploadedJump } from './use-media'
+import type { CatalogFocus } from './shopping-list'
 
 export { UploadImagesDialog }
+export { ShoppingList, type CatalogFocus } from './shopping-list'
 
 export interface CatalogTabProps {
   booth: Booth
@@ -26,10 +28,12 @@ export interface CatalogTabProps {
   canEdit: boolean
   /** Logged in and event.viewerPersonId set — may mark for own person. */
   canMark: boolean
+  /** Open on this page / article (and select this region) — from the booth's shopping list. */
+  focus?: CatalogFocus | null
 }
 
 /** Catalog pages of a booth (imageType 'catalog'): page strip + viewer + item panel. */
-export function CatalogTab({ booth, canEdit, canMark }: CatalogTabProps) {
+export function CatalogTab({ booth, canEdit, canMark, focus }: CatalogTabProps) {
   const { t } = useT()
   const reorderImages = useEventsStore(s => s.reorderImages)
   const eventSlug = useEventsStore(s => s.currentEvent?.slug ?? s.currentEvent?.id)
@@ -37,7 +41,7 @@ export function CatalogTab({ booth, canEdit, canMark }: CatalogTabProps) {
     () => (booth.images ?? []).filter(i => i.imageType === 'catalog' && !i.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
     [booth.images],
   )
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(focus?.imageId ?? null)
   const [fullscreen, setFullscreen] = useState(false)
   const [uploadOpen, setUploadOpen] = useState(false)
   const idx = Math.max(0, pages.findIndex(p => p.id === activeId))
@@ -109,6 +113,7 @@ export function CatalogTab({ booth, canEdit, canMark }: CatalogTabProps) {
         onPage={(d) => setActiveId(pages[(idx + d + pages.length) % pages.length]!.id)}
         fullscreen={fullscreen}
         onFullscreen={setFullscreen}
+        initialSelect={focus?.imageId === active.id ? focus.key : undefined}
       />
       <UploadImagesDialog open={uploadOpen} onOpenChange={setUploadOpen} boothId={booth.id} defaultType="catalog" />
     </div>

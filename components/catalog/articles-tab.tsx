@@ -23,13 +23,13 @@ import { CURRENCIES, imageTitle, symbolFor } from './shared'
 import type { CatalogTabProps } from './index'
 import { useUploadedJump } from './use-media'
 
-export function ArticlesView({ booth, canEdit, canMark, onAdd }: CatalogTabProps & { onAdd?: () => void }) {
+export function ArticlesView({ booth, canEdit, canMark, onAdd, focus }: CatalogTabProps & { onAdd?: () => void }) {
   const { t } = useT()
   const articles = useMemo(
     () => (booth.images ?? []).filter(i => i.imageType === 'article' && !i.parentId).sort((a, b) => a.sortOrder - b.sortOrder),
     [booth.images],
   )
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useState<string | null>(focus?.imageId ?? null)
   useUploadedJump(booth.id, 'article', useCallback((ids: string[]) => setActiveId(ids[0]!), []))
   const active = articles.find(a => a.id === activeId) ?? articles[0] ?? null
 
