@@ -3,7 +3,7 @@ import { useDb } from '../../db'
 import { locations } from '../../db/schema'
 import { eq } from 'drizzle-orm'
 import { requireEventEdit } from '../../utils/permissions'
-import { deleteUploadedFile } from '../../utils/uploads'
+import { deleteUploadedFiles, layoutImagePaths } from '../../utils/uploads'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
@@ -29,11 +29,11 @@ export default defineEventHandler(async (event) => {
 
   db.update(locations).set(updated).where(eq(locations.id, id)).run()
 
-  // If the floor plan was cleared OR swapped to a different value, the
-  // previous local file is no longer referenced — drop it.
-  if (existing.floorPlanImage && existing.floorPlanImage !== updated.floorPlanImage) {
-    await deleteUploadedFile(existing.floorPlanImage)
-  }
+  // Files the location referenced before (floor plan + hall-plan pages in
+  // layout_data) that it no longer references after this update are freed.
+  const before = new Set([existing.floorPlanImage, ...layoutImagePaths(existing.layoutData)].filter(Boolean) as string[])
+  const after = new Set([updated.floorPlanImage, ...layoutImagePaths(updated.layoutData)].filter(Boolean) as string[])
+  await deleteUploadedFiles([...before].filter(p => !after.has(p)))
 
   return { ...existing, ...updated }
 })

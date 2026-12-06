@@ -32,21 +32,32 @@ No legacy gray/purple bridge — use tokens directly. Person colour dots: `perso
 - [x] Shell (sidebar, top bar, mobile tabs, ⌘K search palette), login, trips dashboard
 - [x] Events store (`stores/events.ts`) — Zustand + immer, same getters/actions
 - [x] Event create
-- [ ] Event detail (overview / today / timetable / calendar), location cards, booth cards
-- [ ] Booth detail + **catalog image viewer redesign** + upload flow redesign
-- [ ] Hall plan + OCR setup, QR scanner
+- [x] Event detail — convention overview, halls/booth tiles, dnd-kit reorder (incl. cross-hall), add hall/booth, edit event, QR scanner (`components/events/*`)
+- [ ] Event detail travel views (today / timetable / calendar) — overview only so far
+- [x] Booth detail (`components/booth/*`): items list, product dialog, discounts, presets, edit/share booth, admin breakdown
+- [x] Catalog picker redesign (`components/catalog/*`): zoom/pan stage, Select/Draw, movable/resizable regions, shared item form, OCR keeps currency, fullscreen + mobile sheet, article gallery restored, receipts, 3-step upload
+- [x] Hall plan + OCR setup + floor plan dialog (`components/hallplan/*`), QR scanner
 - [ ] Receipts / settlements, city planner, itinerary editor, trip map, import
-- [ ] Share / invite modals + invite landing pages
+- [x] Share / invite modals + invite landing pages (event + booth)
 - [ ] Account, admin pages (users, groups, persons, permissions, settings)
 - [ ] Delete `legacy-nuxt/`, rewrite `.claude/CLAUDE.md` for the Next stack
 
-## Known legacy bugs to fix while porting (found during inventory)
+## Legacy bugs fixed in the port
 - Booth page `canEdit` was self-referential (`booth.canEdit ?? canEdit`) → always truthy. Use `booth.canEdit ?? event.canEdit`.
 - Catalog viewer gated edits on role (`isEditing`) instead of per-booth `canEdit` → booth-share editors couldn't annotate.
 - Article carousel / sub-images in CatalogImageViewer were unreachable from the UI (~800 lines dead).
 - Viewer's keydown listener was per-instance: Esc exited annotate mode on every viewer at once.
 - OCR always displayed "€" and created products with no currency/region.
 - Existing regions could not be moved/resized; region grouping merged near-identical rectangles.
+- `updateProduct` copied the server's any-person isPlanned/isPurchased aggregates over the viewer's own flags.
+- Per-person breakdown used the product creator instead of marks.
+- Floor-plan uploads in the OCR setup deleted earlier pages' files; layout page images were orphaned on hall/event delete.
+- Uploaded floor plans were never shown (UploadFloorPlanModal unused); booths without a number vanished from the map; replicated booths could be lost (one stale layout write per booth); hall totals summed all currencies as €.
+
+## Catalog picker notes
+- `ImageStage` (components/catalog/image-stage.tsx) is the shared zoom/pan surface: overlays use image-percent coords inside the transformed box. Ctrl/⌘+wheel zooms inline, plain wheel in fullscreen.
+- One "item" = all products sharing an exact rectangle (one row per size). Moving a box updates every variant.
+- The upload dialog broadcasts `mt:images-uploaded` so the tabs jump to the new page/article/receipt.
 
 ## Reorder / immer notes
 - `reorderLocations` / `reorderBooths` do NOT update local state: apply the new order with

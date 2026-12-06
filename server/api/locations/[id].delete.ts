@@ -3,7 +3,7 @@ import { useDb } from '../../db'
 import { locations, booths, catalogImages, locationReceipts, itineraryItems, itineraryAttachments } from '../../db/schema'
 import { eq, inArray } from 'drizzle-orm'
 import { requireEventEdit } from '../../utils/permissions'
-import { deleteUploadedFiles } from '../../utils/uploads'
+import { deleteUploadedFiles, layoutImagePaths } from '../../utils/uploads'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
     .all()
   const filesToDelete: string[] = []
   if (existing.floorPlanImage) filesToDelete.push(existing.floorPlanImage)
+  filesToDelete.push(...layoutImagePaths(existing.layoutData))
   for (const b of boothRows) if (b.iconPath) filesToDelete.push(b.iconPath)
   for (const i of images) filesToDelete.push(i.path)
   for (const r of receipts) filesToDelete.push(r.path)

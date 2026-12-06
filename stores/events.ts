@@ -1084,12 +1084,15 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
 
   updateProduct: async (id, data) => {
     const updated = await api<Product>(`/api/products/${id}`, { method: 'PUT', body: data })
+    // The PUT returns the raw DB row, whose isPlanned/isPurchased are ANY-person
+    // aggregates — keep the viewer-substituted flags we already have.
+    const { isPlanned: _p, isPurchased: _b, ...rest } = updated
     set(s => {
       if (s.currentEvent?.locations) {
         for (const loc of s.currentEvent.locations) {
           for (const booth of loc.booths ?? []) {
             const idx = booth.products?.findIndex(p => p.id === id) ?? -1
-            if (idx !== -1 && booth.products) booth.products[idx] = { ...booth.products[idx]!, ...updated }
+            if (idx !== -1 && booth.products) booth.products[idx] = { ...booth.products[idx]!, ...rest }
           }
         }
       }

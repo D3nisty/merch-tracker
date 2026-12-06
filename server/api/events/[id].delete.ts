@@ -3,7 +3,7 @@ import { useDb } from '../../db'
 import { events, locations, booths, catalogImages, locationReceipts, itineraryItems, itineraryAttachments } from '../../db/schema'
 import { eq, or, inArray } from 'drizzle-orm'
 import { requireUser } from '../../utils/auth'
-import { deleteUploadedFiles } from '../../utils/uploads'
+import { deleteUploadedFiles, layoutImagePaths } from '../../utils/uploads'
 
 /**
  * Deleting an entire event is destructive. Only the event owner or an admin
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   // location's floor plan, every booth icon, every catalog image. Collect
   // their /uploads/ paths so we can free the disk space after the row
   // delete succeeds.
-  const locs = db.select({ id: locations.id, floorPlanImage: locations.floorPlanImage })
+  const locs = db.select({ id: locations.id, floorPlanImage: locations.floorPlanImage, layoutData: locations.layoutData })
     .from(locations).where(eq(locations.eventId, existing.id)).all()
   const locationIds = locs.map(l => l.id)
   const boothRows = locationIds.length
@@ -57,7 +57,10 @@ export default defineEventHandler(async (event) => {
     .where(eq(itineraryItems.eventId, existing.id))
     .all()
   const filesToDelete: string[] = []
-  for (const l of locs) if (l.floorPlanImage) filesToDelete.push(l.floorPlanImage)
+  for (const l of locs) {
+    if (l.floorPlanImage) filesToDelete.push(l.floorPlanImage)
+    filesToDelete.push(...layoutImagePaths(l.layoutData))
+  }
   for (const b of boothRows) if (b.iconPath) filesToDelete.push(b.iconPath)
   for (const i of images) filesToDelete.push(i.path)
   for (const r of receipts) filesToDelete.push(r.path)

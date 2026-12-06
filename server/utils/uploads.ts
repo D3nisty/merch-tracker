@@ -41,3 +41,18 @@ export async function deleteUploadedFile(path: string | null | undefined): Promi
 export async function deleteUploadedFiles(paths: Array<string | null | undefined>): Promise<void> {
   for (const p of paths) await deleteUploadedFile(p)
 }
+
+/**
+ * Every image path referenced by a location's `layout_data` JSON (the OCR /
+ * hall-plan pages). Those files are owned by the location just like
+ * `floor_plan_image`, so cleanup paths must treat them as references too.
+ */
+export function layoutImagePaths(layoutData: string | null | undefined): string[] {
+  if (!layoutData) return []
+  try {
+    const parsed = JSON.parse(layoutData) as { images?: Array<{ path?: unknown }> }
+    return (parsed.images ?? []).map(i => i?.path).filter((p): p is string => typeof p === 'string' && !!p)
+  } catch {
+    return []
+  }
+}
