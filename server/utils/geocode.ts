@@ -8,11 +8,14 @@ export async function geocode(query: string): Promise<{ lat: number; lon: number
   const q = query.trim()
   if (!q) return null
   try {
-    const res = await $fetch<Array<{ lat: string; lon: string }>>('https://nominatim.openstreetmap.org/search', {
-      query: { q, format: 'json', limit: 1 },
+    const url = new URL('https://nominatim.openstreetmap.org/search')
+    url.search = new URLSearchParams({ q, format: 'json', limit: '1' }).toString()
+    const r = await fetch(url, {
       headers: { 'User-Agent': 'merch-tracker/1.0 (travel planner)' },
-      timeout: 8000,
+      signal: AbortSignal.timeout(8000),
     })
+    if (!r.ok) return null
+    const res = await r.json() as Array<{ lat: string; lon: string }>
     const hit = Array.isArray(res) ? res[0] : null
     if (!hit) return null
     const lat = parseFloat(hit.lat), lon = parseFloat(hit.lon)

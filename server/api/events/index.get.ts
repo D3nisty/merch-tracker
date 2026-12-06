@@ -1,3 +1,4 @@
+import { defineEventHandler } from '../../h3'
 import { useDb } from '../../db'
 import { events, locations, booths, products } from '../../db/schema'
 import { eq, inArray } from 'drizzle-orm'

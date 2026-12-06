@@ -12,11 +12,11 @@ services:
         required: false
     environment:
       NODE_ENV: production
-      HOST: "0.0.0.0"
+      HOSTNAME: "0.0.0.0"
       PORT: "3000"
       UPLOAD_DIR: /app/uploads
     volumes:
-      # SQLite database — /app/data matches WORKDIR /app + runtimeConfig dbPath ./data/
+      # SQLite database — DB_PATH defaults to /app/data/merch-tracker.db in the image
       - ./data:/app/data
-      # Uploaded images — served at /uploads/* via Nitro publicAssets in nuxt.config.ts
+      # Uploaded images — served at /uploads/* by app/uploads/[filename]/route.ts
       - ./uploads:/app/uploads

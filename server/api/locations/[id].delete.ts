@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, getRouterParam } from '../../h3'
 import { useDb } from '../../db'
 import { locations, booths, catalogImages, locationReceipts, itineraryItems, itineraryAttachments } from '../../db/schema'
 import { eq, inArray } from 'drizzle-orm'

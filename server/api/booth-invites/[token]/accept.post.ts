@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, getRouterParam, readBody } from '../../../h3'
 import { useDb } from '../../../db'
 import { boothInvites, boothShares, booths, locations, users } from '../../../db/schema'
 import { eq, and } from 'drizzle-orm'
@@ -56,6 +57,7 @@ export default defineEventHandler(async (event) => {
       username,
       passwordHash: hashPassword(password),
       role: 'user' as const,
+      personId: null as string | null,
       createdAt: now(),
     }
     db.insert(users).values(newUserRow).run()

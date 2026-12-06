@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, readBody } from '../../h3'
 import { useDb } from '../../db'
 import { catalogImages } from '../../db/schema'
 import { eq, max } from 'drizzle-orm'

@@ -11,3 +11,6 @@ public/uploads/
 .env.local
 .claude/design_handoff_merchtracker_nomad
 testfiles/
+.next/
+next-env.d.ts
+*.tsbuildinfo

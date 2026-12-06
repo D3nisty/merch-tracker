@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, getRouterParam } from '../../../../h3'
 import { useDb } from '../../../../db'
 import { eventPersons, events } from '../../../../db/schema'
 import { eq, or, and } from 'drizzle-orm'

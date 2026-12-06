@@ -1,3 +1,4 @@
+import { defineEventHandler } from '../../h3'
 import { getConfiguredProvider, getConfiguredDisplayCurrency, getAppSetting } from '../../utils/currency'
 
 /**

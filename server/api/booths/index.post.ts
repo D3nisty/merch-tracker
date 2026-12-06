@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, readBody } from '../../h3'
 import { useDb } from '../../db'
 import { booths, locations } from '../../db/schema'
 import { generateId, now, toSlug } from '../../utils/id'

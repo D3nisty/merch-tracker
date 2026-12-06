@@ -1,49 +1,41 @@
 # ─── Stage 1: Build ────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 # Native build tools required by better-sqlite3
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 COPY . .
 RUN npm run build
 
 # ─── Stage 2: Runtime ──────────────────────────────────────────────────────
-FROM node:20-alpine AS runner
-
-# Runtime libs needed by the pre-compiled better-sqlite3 native addon
-RUN apk add --no-cache python3 make g++
-
-# Keep WORKDIR at /app so relative paths (e.g. ./data/merch-tracker.db) resolve
-# to /app/data — which matches the docker-compose volume mount.
+FROM node:22-alpine AS runner
 WORKDIR /app
 
-COPY --from=builder /app/.output ./.output
+# Next standalone output: server.js + the minimal node_modules it traced
+# (includes the compiled better-sqlite3 addon via serverExternalPackages).
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 
-# Maintenance scripts (admin password reset, etc.). They import `better-sqlite3`
-# as a normal package so it must be resolvable from /app/node_modules. Instead
-# of re-compiling (~10 min on Alpine since better-sqlite3 has no musl prebuild),
-# copy the already-compiled module + its small runtime dep tree from the
-# builder stage. Node versions match across stages so the .node binary works.
+# Maintenance scripts (admin password reset) need better-sqlite3 resolvable
+# from /app/node_modules — copy the compiled module + its tiny dep tree.
 COPY scripts ./scripts
 COPY --from=builder /app/node_modules/better-sqlite3 ./node_modules/better-sqlite3
 COPY --from=builder /app/node_modules/bindings ./node_modules/bindings
 COPY --from=builder /app/node_modules/file-uri-to-path ./node_modules/file-uri-to-path
 
-# Pre-create the directories that will be bind-mounted at runtime so Docker
-# doesn't create them as root-owned directories before the mount happens.
+# Pre-create bind-mount targets so Docker doesn't create them root-owned.
 RUN mkdir -p /app/uploads /app/data
 
 ENV NODE_ENV=production
-ENV HOST=0.0.0.0
+ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
+ENV UPLOAD_DIR=/app/uploads
+ENV DB_PATH=/app/data/merch-tracker.db
 
 EXPOSE 3000
-
-# Run from /app so that:
-#   ./data/merch-tracker.db  → /app/data/   (mounted volume)
-#   /app/uploads             → /app/uploads  (mounted volume, served via publicAssets)
-CMD ["node", ".output/server/index.mjs"]
+CMD ["node", "server.js"]

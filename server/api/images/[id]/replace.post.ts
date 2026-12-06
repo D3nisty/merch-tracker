@@ -1,3 +1,5 @@
+import { uploadDir as getUploadDir } from '../../../utils/uploads'
+import { defineEventHandler, createError, getRouterParam, readMultipartFormData } from '../../../h3'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { join, extname } from 'node:path'
 import { useDb } from '../../../db'
@@ -23,9 +25,9 @@ export default defineEventHandler(async (event) => {
 
   const ext = extname(imageFile.filename || '.jpg') || '.jpg'
   const filename = `${generateId()}${ext}`
-  const uploadDir = process.env.UPLOAD_DIR ?? join(process.cwd(), 'public', 'uploads')
+  const uploadDir = getUploadDir()
   await mkdir(uploadDir, { recursive: true })
-  await writeFile(join(uploadDir, filename), imageFile.data)
+  await writeFile(join(/*turbopackIgnore: true*/ uploadDir, filename), imageFile.data)
 
   const updates = {
     filename,

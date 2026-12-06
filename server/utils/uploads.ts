@@ -2,6 +2,15 @@ import { unlink } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 
 /**
+ * Directory holding runtime uploads. UPLOAD_DIR wins; otherwise
+ * ./public/uploads (kept for compatibility with existing installs).
+ * Files are always served through app/uploads/[filename]/route.ts.
+ */
+export function uploadDir(): string {
+  return process.env.UPLOAD_DIR ?? join(/*turbopackIgnore: true*/ process.cwd(), 'public', 'uploads')
+}
+
+/**
  * Best-effort delete of an uploaded file from the local UPLOAD_DIR.
  *
  * Pass any value stored in a `path` / `iconPath` / `floorPlanImage` column —
@@ -17,8 +26,7 @@ export async function deleteUploadedFile(path: string | null | undefined): Promi
   const filename = basename(path)
   if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\')) return
 
-  const uploadDir = process.env.UPLOAD_DIR ?? join(process.cwd(), 'public', 'uploads')
-  const fullPath = join(uploadDir, filename)
+  const fullPath = join(/*turbopackIgnore: true*/ uploadDir(), filename)
 
   try {
     await unlink(fullPath)

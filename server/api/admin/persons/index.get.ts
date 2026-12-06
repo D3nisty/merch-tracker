@@ -1,3 +1,4 @@
+import { defineEventHandler } from '../../../h3'
 import { useDb } from '../../../db'
 import { persons, users, productPersonMarks, products } from '../../../db/schema'
 import { eq, sql } from 'drizzle-orm'

@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, getRouterParam, readBody } from '../../../h3'
 import { useDb } from '../../../db'
 import { catalogImages } from '../../../db/schema'
 import { eq, and, isNull } from 'drizzle-orm'

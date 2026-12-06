@@ -1,0 +1,168 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Class-based dark mode (next-themes stamps .dark on <html>). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Nomad v2 — design tokens.
+ * Neutrals flip between themes; accents (sky / indigo / semantic) are fixed.
+ * Names follow shadcn/ui conventions so generated components theme for free,
+ * plus Nomad-specific extras (surface-2, faint, planned/bought/must, conv).
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: #eef2f7;
+  --foreground: #16202e;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --card-foreground: #16202e;
+  --popover: #ffffff;
+  --popover-foreground: #16202e;
+  --surface-2: #f2f5f9;
+  --muted: #eef2f7;
+  --muted-foreground: #526277;
+  --faint: #7c8ba0;
+  --border: #d4dce7;
+  --border-soft: #e4e9f0;
+  --input: #d4dce7;
+  --ring: #38bdf8;
+  --accent: #e8f6fe;
+  --accent-foreground: #0b6a96;
+
+  --primary: #0ea5e9;
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f7;
+  --secondary-foreground: #16202e;
+  --destructive: #e11d48;
+  --destructive-foreground: #ffffff;
+}
+
+.dark {
+  --background: #0a0e14;
+  --foreground: #eef4fb;
+  --sidebar: #0c121b;
+  --card: #111722;
+  --card-foreground: #eef4fb;
+  --popover: #121a26;
+  --popover-foreground: #eef4fb;
+  --surface-2: #0f1620;
+  --muted: #16202e;
+  --muted-foreground: #94a7bd;
+  --faint: #5f7186;
+  --border: #1f2b3a;
+  --border-soft: #16202e;
+  --input: #1f2b3a;
+  --ring: #38bdf8;
+  --accent: #13283a;
+  --accent-foreground: #7dd3fc;
+
+  --primary: #38bdf8;
+  --primary-foreground: #04121c;
+  --secondary: #16202e;
+  --secondary-foreground: #eef4fb;
+  --destructive: #f43f5e;
+  --destructive-foreground: #ffffff;
+}
+
+@theme inline {
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar: var(--sidebar);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-surface-2: var(--surface-2);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-border-soft: var(--border-soft);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  /* Fixed accents */
+  --color-sky: #38bdf8;
+  --color-conv: #818cf8;
+  --color-planned: #f59e0b;
+  --color-bought: #10b981;
+  --color-must: #f43f5e;
+  --color-on-accent: #04121c;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --shadow-elevated: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.45);
+  --shadow-pop: 0 24px 64px -16px rgb(0 0 0 / 0.6);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  h1, h2, h3, h4 { @apply font-display tracking-tight; }
+  /* Responsive density: scale rem on wide screens (16px → 20px at 4K). */
+  @media (min-width: 1024px) {
+    html { font-size: clamp(16px, calc(12px + 0.4vw), 20px); }
+  }
+}
+
+@utility mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+@utility grad-primary {
+  background-image: linear-gradient(140deg, #38bdf8, #6366f1);
+  color: #04121c;
+}
+@utility grad-conv {
+  background-image: linear-gradient(140deg, #818cf8, #6366f1);
+  color: #04121c;
+}
+@utility grad-progress {
+  background-image: linear-gradient(90deg, #38bdf8, #2dd4a7);
+}
+@utility cover-travel {
+  background-image: linear-gradient(120deg, #12384f, #101a2a);
+}
+@utility cover-conv {
+  background-image: linear-gradient(120deg, #2a2358, #161232);
+}
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
+
+/* Leaflet trip map */
+.trip-pin {
+  width: 26px; height: 26px; border-radius: 50%;
+  background-image: linear-gradient(140deg, #38bdf8, #6366f1);
+  color: #04121c; font: 700 12px var(--font-public-sans), sans-serif;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid #04121c; box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+}
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--foreground); }
+.leaflet-container { background: var(--surface-2); }

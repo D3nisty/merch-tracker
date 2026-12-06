@@ -1,3 +1,5 @@
+import { uploadDir as getUploadDir } from '../../utils/uploads'
+import { defineEventHandler, createError, getRouterParam, setHeader, sendStream } from '../../h3'
 import { createReadStream, existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join, extname } from 'node:path'
@@ -8,6 +10,10 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.svg': 'image/svg+xml',
+  '.heic': 'image/heic',
+  '.pdf': 'application/pdf',
 }
 
 export default defineEventHandler(async (event) => {
@@ -18,8 +24,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid filename' })
   }
 
-  const uploadDir = process.env.UPLOAD_DIR ?? join(process.cwd(), 'public', 'uploads')
-  const filePath = join(uploadDir, filename)
+  const uploadDir = getUploadDir()
+  const filePath = join(/*turbopackIgnore: true*/ uploadDir, filename)
 
   if (!existsSync(filePath)) {
     throw createError({ statusCode: 404, message: 'File not found' })

@@ -1,5 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
-import { type H3Event, setCookie, getCookie, createError } from 'h3'
+import { type H3Event, setCookie, getCookie, createError, isDev } from '../h3'
 import { useDb } from '../db'
 import { sessions, users, persons, type User } from '../db/schema'
 import { eq } from 'drizzle-orm'
@@ -61,7 +61,7 @@ export function setSessionCookie(event: H3Event, sessionId: string, expiresAt: s
   setCookie(event, SESSION_COOKIE, sessionId, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: !import.meta.dev,
+    secure: !isDev,
     path: '/',
     expires: new Date(expiresAt),
   })
@@ -73,7 +73,7 @@ export function clearSessionCookie(event: H3Event) {
   setCookie(event, SESSION_COOKIE, '', {
     httpOnly: true,
     sameSite: 'lax',
-    secure: !import.meta.dev,
+    secure: !isDev,
     path: '/',
     maxAge: 0,
     expires: new Date(0),

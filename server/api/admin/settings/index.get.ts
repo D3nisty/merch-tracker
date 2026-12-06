@@ -1,3 +1,4 @@
+import { defineEventHandler } from '../../../h3'
 import { requireRole } from '../../../utils/auth'
 import { getConfiguredProvider, getConfiguredDisplayCurrency, getAppSetting } from '../../../utils/currency'
 

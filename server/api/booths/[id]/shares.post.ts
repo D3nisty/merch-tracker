@@ -1,3 +1,4 @@
+import { defineEventHandler, createError, getRouterParam, readBody } from '../../../h3'
 import { useDb } from '../../../db'
 import { booths, boothShares, boothGroupShares, events, users, groups } from '../../../db/schema'
 import { eq, and } from 'drizzle-orm'
@@ -31,7 +32,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event) as { userId?: string; groupId?: string; level?: 'view' | 'edit' }
-  const level = body.level === 'view' ? 'view' : 'edit'
+  const level: 'view' | 'edit' = body.level === 'view' ? 'view' : 'edit'
   const ts = now()
 
   if (body.userId) {

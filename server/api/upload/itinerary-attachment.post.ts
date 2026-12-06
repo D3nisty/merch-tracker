@@ -1,3 +1,5 @@
+import { uploadDir as getUploadDir } from '../../utils/uploads'
+import { defineEventHandler, createError, readMultipartFormData } from '../../h3'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { join, extname } from 'node:path'
 import { useDb } from '../../db'
@@ -25,7 +27,7 @@ export default defineEventHandler(async (event) => {
   if (!item) throw createError({ statusCode: 404, message: 'Itinerary item not found' })
   await requireEventEdit(event, item.eventId)
 
-  const uploadDir = process.env.UPLOAD_DIR ?? join(process.cwd(), 'public', 'uploads')
+  const uploadDir = getUploadDir()
   await mkdir(uploadDir, { recursive: true })
 
   const maxRow = db.select({ m: max(itineraryAttachments.sortOrder) })
@@ -35,7 +37,7 @@ export default defineEventHandler(async (event) => {
   for (const file of files) {
     const ext = extname(file.filename || '') || '.png'
     const filename = `ticket-${itemId}-${generateId()}${ext}`
-    await writeFile(join(uploadDir, filename), file.data)
+    await writeFile(join(/*turbopackIgnore: true*/ uploadDir, filename), file.data)
     db.insert(itineraryAttachments).values({
       id: generateId(),
       itemId,
