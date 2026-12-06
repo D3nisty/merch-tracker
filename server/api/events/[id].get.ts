@@ -3,6 +3,7 @@ import { useDb } from '../../db'
 import { events, locations, booths, products, catalogImages, productPersonMarks, boothDiscounts, locationReceipts, locationReceiptItems, locationReceiptItemMarks, eventPersons, persons, itineraryItems, itineraryAttachments, itineraryItemPersons } from '../../db/schema'
 import { eq, or, asc, inArray } from 'drizzle-orm'
 import { requireEventView, canEditEvent, userBoothEditIds } from '../../utils/permissions'
+import { boothStatus } from '../../db/schema'
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
@@ -154,6 +155,9 @@ export default defineEventHandler(async (event) => {
         isPlanned: m.isPlanned,
         isPurchased: m.isPurchased,
         quantity: m.quantity ?? 1,
+        paidByPersonId: m.paidByPersonId ?? null,
+        paymentMethod: m.paymentMethod ?? null,
+        updatedAt: m.updatedAt,
       })),
     }
   })
@@ -166,6 +170,29 @@ export default defineEventHandler(async (event) => {
     ? new Set(boothRows.map(b => b.id)) // event-edit covers all booths
     : await userBoothEditIds(viewer)
 
+  // Booth intel: live status per booth (who/when) + parsed fandom tags.
+  const boothStatusRows = boothIds.length
+    ? db.select({
+        boothId: boothStatus.boothId,
+        status: boothStatus.status,
+        note: boothStatus.note,
+        restockAt: boothStatus.restockAt,
+        updatedByPersonId: boothStatus.updatedByPersonId,
+        updatedAt: boothStatus.updatedAt,
+        updatedByName: persons.name,
+        updatedByColor: persons.color,
+      })
+        .from(boothStatus)
+        .leftJoin(persons, eq(persons.id, boothStatus.updatedByPersonId))
+        .where(inArray(boothStatus.boothId, boothIds))
+        .all()
+    : []
+  const statusByBooth = new Map(boothStatusRows.map(s => [s.boothId, s]))
+  const parseTags = (raw: string | null): string[] => {
+    if (!raw) return []
+    try { const v = JSON.parse(raw); return Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string') : [] } catch { return [] }
+  }
+
   // Assemble nested structure
   const locationsWithBooths = locationRows.map(loc => ({
     ...loc,
@@ -177,6 +204,8 @@ export default defineEventHandler(async (event) => {
         images: imageRows.filter(i => i.boothId === booth.id),
         discounts: discountRows.filter(d => d.boothId === booth.id),
         canEdit: editableBoothIds.has(booth.id),
+        tags: parseTags(booth.tags),
+        status: statusByBooth.get(booth.id) ?? null,
       })),
     receipts: locationReceiptRows.filter(r => r.locationId === loc.id).map(r => ({
       ...r,

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, MousePointer2, PenLine, Plus, ScanText, SquarePlus, X, ZoomIn, ZoomOut,
+  ChevronLeft, ChevronRight, Loader2, Maximize2, Minimize2, MousePointer2, PenLine, Plus, ScanText, SquarePlus, Tags, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,8 @@ import { ImageStage, RegionBox, type StageHandle } from './image-stage'
 import { ImageActionsMenu } from './image-actions'
 import { ItemForm } from './item-form'
 import { ItemCard } from './item-list'
+import { pagePrices } from './page-prices'
+import { PagePricesDialog } from './page-prices-dialog'
 import { groupProducts, groupState, imageTitle, parseOcrPrices, STATE_STYLES, type ItemGroup, type Rect } from './shared'
 import { useMedia } from './use-media'
 
@@ -75,6 +77,8 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
   const [ocr, setOcr] = useState<null | { running: boolean; items: ReturnType<typeof parseOcrPrices>; added: Set<number> }>(null)
   const [template, setTemplate] = useState<NewInitial | null>(null)
   const [aspect, setAspect] = useState<number | null>(null)
+  const [pricesOpen, setPricesOpen] = useState(false)
+  const prices = useMemo(() => pagePrices(image), [image])
 
   const pending = panel.kind === 'new' ? panel.rect : null
   const editing = panel.kind === 'edit' ? groups.find(g => g.key === panel.key) ?? null : null
@@ -263,6 +267,7 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
             <>
               <MenuButton onClick={runOcr} icon={<ScanText />} label={t('picker.scanPrices')} className="sm:hidden" />
               <MenuButton onClick={addRectAtCenter} icon={<SquarePlus />} label={t('catalog.addRect')} />
+              <MenuButton onClick={() => setPricesOpen(true)} icon={<Tags />} label={t('extras.pagePrices')} />
             </>
           ) : undefined}
         />
@@ -395,6 +400,7 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
             autoFocus={isDesktop}
             initial={panel.kind === 'new' ? panel.initial : undefined}
             autoName={panel.kind === 'new' ? autoName : undefined}
+            pagePrices={prices}
             onCancel={() => setPanel({ kind: 'list' })}
             onDone={(out?: Product[]) => {
               const wasSeries = panel.kind === 'new' && panel.series
@@ -417,6 +423,34 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
               <h3 className="font-display text-[15px] font-bold">{t('picker.itemsOnPage')}</h3>
               <span className="mono text-xs text-muted-foreground">{groups.length}</span>
             </div>
+            {prices.length > 0 ? (
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => setPricesOpen(true)}
+                title={canEdit ? t('extras.editPagePrices') : t('extras.pagePrices')}
+                className={cn(
+                  'flex flex-wrap items-center gap-1.5 rounded-lg border border-border-soft bg-surface-2/60 px-2 py-1.5 text-left',
+                  canEdit && 'hover:border-sky/60',
+                )}
+              >
+                <Tags className="size-3.5 shrink-0 text-faint" aria-hidden />
+                <span className="sr-only">{t('extras.pagePrices')}</span>
+                {prices.map(p => (
+                  <span key={p.size} className="mono rounded-md bg-card px-1.5 py-0.5 text-[11px]">
+                    <span className="text-muted-foreground">{p.size}</span> {formatMoney(p.price, p.currency, locale)}
+                  </span>
+                ))}
+              </button>
+            ) : canEdit && (
+              <button
+                type="button"
+                onClick={() => setPricesOpen(true)}
+                className="inline-flex h-7 w-fit items-center gap-1.5 rounded-lg border border-dashed border-border px-2 text-[11px] font-semibold text-muted-foreground hover:border-sky hover:text-foreground"
+              >
+                <Tags className="size-3.5" /> {t('extras.addPagePrices')}
+              </button>
+            )}
             <div className="flex gap-1.5">
               {(['all', 'planned', 'bought'] as const).map(f => (
                 <button
@@ -554,6 +588,7 @@ export function CatalogViewer({ image, booth, canEdit, canMark, page, pageCount,
           {panelBody}
         </aside>
       )}
+      {pricesOpen && <PagePricesDialog image={image} booth={booth} open={pricesOpen} onOpenChange={setPricesOpen} />}
     </div>
   )
 }

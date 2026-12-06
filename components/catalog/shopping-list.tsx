@@ -6,7 +6,8 @@ import { PriceConverted } from '@/components/common/price-converted'
 import { formatMoney } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import type { Booth, CatalogImage, Product } from '@/stores/events'
+import { useEventsStore, type Booth, type CatalogImage, type Product } from '@/stores/events'
+import { BundleHints } from '@/components/money/bundle-hints'
 import { MarkControls, RegionThumb, priceRange } from './item-list'
 import { groupProducts, groupState, imageTitle, STATE_STYLES, type ItemGroup } from './shared'
 
@@ -64,10 +65,15 @@ export function ShoppingList({ booth, canMark, onOpen }: { booth: Booth; canMark
     return out
   }, [booth.images, booth.products])
 
+  // "My list" also holds items the viewer bought for someone else.
+  const me = useEventsStore(s => s.currentEvent?.viewerPersonId ?? null)
+  const isMine = (r: Row) => groupState(r.group) !== 'open'
+    || (!!me && r.group.variants.some(v => (v.marks ?? []).some(m => m.personId !== me && m.isPurchased && m.paidByPersonId === me)))
+
   const counts = useMemo(() => {
     const st = rows.map(r => groupState(r.group))
-    return { all: rows.length, planned: st.filter(s => s === 'planned').length, bought: st.filter(s => s === 'bought').length, marked: st.filter(s => s !== 'open').length }
-  }, [rows])
+    return { all: rows.length, planned: st.filter(s => s === 'planned').length, bought: st.filter(s => s === 'bought').length, marked: rows.filter(isMine).length }
+  }, [rows, me]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start on "My list" when something is marked, otherwise show everything.
   const [filter, setFilter] = useState<Filter>(() => (counts.marked > 0 ? 'marked' : 'all'))
@@ -76,13 +82,13 @@ export function ShoppingList({ booth, canMark, onOpen }: { booth: Booth; canMark
     const needle = q.trim().toLowerCase()
     return rows.filter(r => {
       const st = groupState(r.group)
-      if (filter === 'marked' && st === 'open') return false
+      if (filter === 'marked' && !isMine(r)) return false
       if (filter === 'planned' && st !== 'planned') return false
       if (filter === 'bought' && st !== 'bought') return false
       if (needle && !`${r.group.name} ${r.group.variants.map(v => `${v.name} ${v.size ?? ''} ${v.category ?? ''}`).join(' ')}`.toLowerCase().includes(needle)) return false
       return true
     })
-  }, [rows, filter, q])
+  }, [rows, filter, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const aspectOf = useAspects(useMemo(() => [...new Set(rows.filter(r => r.group.rect).map(r => r.image.path))], [rows]))
 
@@ -123,6 +129,8 @@ export function ShoppingList({ booth, canMark, onOpen }: { booth: Booth; canMark
         )}
       </header>
 
+      {canMark && <BundleHints booth={booth} className="border-b border-border-soft px-3 py-2.5 sm:px-4" />}
+
       {shown.length === 0 ? (
         <div className="px-4 py-10 text-center">
           <p className="text-sm text-muted-foreground">{filter === 'marked' ? t('shop.empty') : t('picker.noneInFilter')}</p>
@@ -146,7 +154,9 @@ function ShopRow({ row, aspect, canMark, locale, onOpen }: { row: Row; aspect: n
   const isArticle = page === null
   const first = group.variants[0]!
   // Mark controls only where they matter: the variants you marked, or all when nothing is marked yet.
-  const marked = group.variants.filter(v => v.isPlanned || v.isPurchased)
+  const me = useEventsStore(s => s.currentEvent?.viewerPersonId ?? null)
+  const boughtForOthers = (v: Product) => !!me && (v.marks ?? []).some(m => m.personId !== me && m.isPurchased && m.paidByPersonId === me)
+  const marked = group.variants.filter(v => v.isPlanned || v.isPurchased || boughtForOthers(v))
   const [expanded, setExpanded] = useState(false)
   const controls = expanded || marked.length === 0 ? group.variants : marked
   const meta = isArticle ? t('shop.article') : [first.category, t('shop.page', { n: page })].filter(Boolean).join(' · ')

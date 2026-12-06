@@ -1,21 +1,25 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Loader2, Plus, X } from 'lucide-react'
+import { Check, Loader2, Plus, Tags, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api, errorMessage } from '@/lib/api'
+import { formatMoney } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useEventsStore, type BoothPreset, type Product } from '@/stores/events'
 import { usePersonsStore } from '@/stores/persons'
 import { CURRENCIES, DEFAULT_CATEGORIES, DEFAULT_SIZES, mergeValues, symbolFor, type ItemGroup, type Rect } from './shared'
+import { priceForSize, type PagePrice } from './page-prices'
 
 // Session-wide extras typed via "+" so they show on every page right away
 // (they become permanent once a product is saved with them).
 const sessionSizes: string[] = []
 const sessionCats: string[] = []
+
+const NO_PRICES: PagePrice[] = []
 
 const presetCache = new Map<string, Promise<BoothPreset[]>>()
 export function useBoothPresetList(boothId: string) {
@@ -54,11 +58,13 @@ export interface ItemFormProps {
   initial?: { name?: string; price?: number | null; currency?: string; category?: string | null; sizes?: Array<{ size: string; price: string }> }
   /** Name used when the field is left empty (e.g. "Print 4"). */
   autoName?: (category: string) => string
+  /** Section prices printed on this page — fill a size's price when it is toggled on (new items). */
+  pagePrices?: PagePrice[]
 }
 
 /** One form for creating and editing an item (name, sizes + prices, category, currency, link). */
-export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, onDone, onCancel, autoFocus, className, initial, autoName }: ItemFormProps) {
-  const { t } = useT()
+export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, onDone, onCancel, autoFocus, className, initial, autoName, pagePrices = NO_PRICES }: ItemFormProps) {
+  const { t, locale } = useT()
   const createProduct = useEventsStore(s => s.createProduct)
   const updateProduct = useEventsStore(s => s.updateProduct)
   const deleteProduct = useEventsStore(s => s.deleteProduct)
@@ -79,10 +85,19 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
 
   const [name, setName] = useState(first?.name ?? initial?.name ?? '')
   const [category, setCategory] = useState(first?.category ?? initial?.category ?? '')
-  const [currency, setCurrency] = useState(first?.currency ?? initial?.currency ?? lastCurrency)
+  // New item: page prices win over the serial-drawing template for the sizes they define.
+  const [currency, setCurrency] = useState(() => {
+    const pageHit = !group ? (initial?.sizes ?? []).map(r => priceForSize(pagePrices, r.size)).find(Boolean) : null
+    return first?.currency ?? pageHit?.currency ?? initial?.currency ?? lastCurrency
+  })
   const [website, setWebsite] = useState(first?.website ?? '')
   const [rows, setRows] = useState<SizeRow[]>(() =>
-    group ? group.variants.filter(v => v.size).map(v => ({ size: v.size!, price: v.price != null ? String(v.price) : '', id: v.id })) : (initial?.sizes ?? []).map(r => ({ ...r })),
+    group
+      ? group.variants.filter(v => v.size).map(v => ({ size: v.size!, price: v.price != null ? String(v.price) : '', id: v.id }))
+      : (initial?.sizes ?? []).map(r => {
+          const hit = priceForSize(pagePrices, r.size)
+          return hit ? { size: r.size, price: String(hit.price) } : { ...r }
+        }),
   )
   const [single, setSingle] = useState(() => {
     if (group) {
@@ -99,20 +114,34 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
 
   useEffect(() => { if (autoFocus) setTimeout(() => nameRef.current?.focus(), 30) }, [autoFocus])
 
-  const sizes = mergeValues(DEFAULT_SIZES, boothProducts.map(p => p.size), sessionSizes)
+  const sizes = mergeValues(DEFAULT_SIZES, [...pagePrices.map(p => p.size), ...boothProducts.map(p => p.size)], sessionSizes)
   const cats = mergeValues(DEFAULT_CATEGORIES, boothProducts.map(p => p.category), sessionCats)
 
+  /** Price for a size being switched on: the page price (new items, also sets the currency), else carry the single price over. */
+  const priceOnAdd = (s: string) => {
+    const hit = !group ? priceForSize(pagePrices, s) : null
+    if (hit) {
+      setCurrency(hit.currency)
+      return String(hit.price)
+    }
+    return rows.length === 0 && single ? single : ''
+  }
   const toggleSize = (s: string) => {
-    setRows(r => r.some(x => x.size === s)
-      ? r.filter(x => x.size !== s)
-      : [...r, { size: s, price: r.length === 0 && single ? single : '' }])
+    if (rows.some(x => x.size === s)) setRows(r => r.filter(x => x.size !== s))
+    else {
+      const price = priceOnAdd(s)
+      setRows(r => [...r, { size: s, price }])
+    }
   }
   const commitCustom = () => {
     const v = draft.trim()
     if (v) {
       if (custom === 'size') {
         if (!sessionSizes.includes(v)) sessionSizes.push(v)
-        if (!rows.some(x => x.size === v)) setRows(r => [...r, { size: v, price: r.length === 0 && single ? single : '' }])
+        if (!rows.some(x => x.size === v)) {
+          const price = priceOnAdd(v)
+          setRows(r => [...r, { size: v, price }])
+        }
       } else {
         if (!sessionCats.includes(v)) sessionCats.push(v)
         setCategory(v)
@@ -215,6 +244,29 @@ export function ItemForm({ boothId, catalogImageId, rect, group, boothProducts, 
             </button>
           )}
         </div>
+        {pagePrices.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-surface-2/60 px-2 py-1.5">
+            <Tags className="size-3.5 shrink-0 text-faint" aria-hidden />
+            <span className="text-[11px] text-faint">{t('extras.pagePrices')}</span>
+            {pagePrices.map(p => {
+              const row = rows.find(r => priceForSize([p], r.size))
+              return (
+                <button
+                  type="button"
+                  key={p.size}
+                  onClick={() => toggleSize(row?.size ?? p.size)}
+                  aria-pressed={!!row}
+                  className={cn(
+                    'mono h-6 rounded-md border px-1.5 text-[11px]',
+                    row ? 'border-sky/60 bg-sky/10 text-sky' : 'border-border-soft text-muted-foreground hover:border-sky hover:text-foreground',
+                  )}
+                >
+                  {p.size} {formatMoney(p.price, p.currency, locale)}
+                </button>
+              )
+            })}
+          </div>
+        )}
         {rows.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             {rows.map((r, i) => (

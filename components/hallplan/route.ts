@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Booth, Location, Product } from '@/stores/events'
 import { matchPlanItems, planPages } from './layout'
+import { isUnavailable } from '@/components/intel/intel'
 
 /**
  * "My route" — a visiting order through the booths the viewer has marked.
@@ -13,6 +14,10 @@ import { matchPlanItems, planPages } from './layout'
  * hall (event sort order), then plan page by plan page, then a short walking
  * path over the booth centres (nearest neighbour + 2-opt). Booths without a
  * position on any plan page go to an "unmapped" tail.
+ *
+ * Day planning: with a `day`, only booths planned for that day (`booth.visitDay`)
+ * or with no day at all are on the route. Booths the group reported sold out /
+ * closed keep their stop number but are never picked as "next".
  */
 
 export interface Point { x: number; y: number }
@@ -50,13 +55,14 @@ export interface RouteMapState {
 
 const marked = (p: Product) => p.isPlanned || p.isPurchased
 
-export function buildRoute(locations: Location[], start: RouteStart | null): Route {
+export function buildRoute(locations: Location[], start: RouteStart | null, day: string | null = null): Route {
   type Cand = Omit<RouteStop, 'n'> & { hallIdx: number }
   const cands: Cand[] = []
   locations.forEach((location, hallIdx) => {
     const booths = location.booths ?? []
     const { itemsByPage } = matchPlanItems(planPages(location), booths)
     for (const booth of booths) {
+      if (day && booth.visitDay && booth.visitDay !== day) continue
       const mine = (booth.products ?? []).filter(marked)
       if (!mine.length) continue
       let page: number | null = null
@@ -182,7 +188,7 @@ export function stopStates(stops: RouteStop[], visited: Set<string>): Map<string
     let st: StopState
     if (s.done) st = 'done'
     else if (visited.has(s.booth.id)) st = 'visited'
-    else if (!nextGiven) { st = 'next'; nextGiven = true }
+    else if (!nextGiven && !isUnavailable(s.booth.status)) { st = 'next'; nextGiven = true }
     else st = s.must ? 'must' : 'stop'
     out.set(s.booth.id, st)
   }

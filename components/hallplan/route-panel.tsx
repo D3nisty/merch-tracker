@@ -8,6 +8,9 @@ import { useT } from '@/lib/i18n'
 import type { Booth } from '@/stores/events'
 import { Button } from '@/components/ui/button'
 import type { RouteStop, StopState } from './route'
+import { BoothStatusBadge, StatusUpdatedLine } from '@/components/intel/booth-status'
+import { DayChip } from '@/components/intel/day-picker'
+import { isUnavailable } from '@/components/intel/intel'
 
 export interface RoutePanelProps {
   stops: RouteStop[]
@@ -128,6 +131,8 @@ function StopRow({ stop: s, state, openTotals, selectedBoothId, hrefFor, onFocus
   const next = state === 'next'
   const sel = selectedBoothId === s.booth.id
   const mustOpen = s.open.filter(p => p.priority === 2).length
+  const live = s.booth.status ?? null
+  const blocked = state !== 'done' && isUnavailable(live)
   return (
     <li
       data-stop={s.booth.id}
@@ -154,11 +159,18 @@ function StopRow({ stop: s, state, openTotals, selectedBoothId, hrefFor, onFocus
         >
           {state === 'done' ? <Check className="size-3.5" strokeWidth={3} /> : s.n}
         </span>
-        <span className={cn('min-w-0 flex-1', grey && 'opacity-60')}>
+        <span className={cn('min-w-0 flex-1', (grey || blocked) && 'opacity-60')}>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn('truncate text-sm font-semibold', state === 'visited' && 'line-through decoration-muted-foreground/60')}>{s.booth.name}</span>
+            <span className={cn('truncate text-sm font-semibold', (state === 'visited' || blocked) && 'line-through decoration-muted-foreground/60')}>{s.booth.name}</span>
             {s.booth.boothNr && <span className="mono shrink-0 rounded bg-conv/15 px-1 text-[11px] text-conv">{s.booth.boothNr}</span>}
           </span>
+          {(live || s.booth.visitDay) && (
+            <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+              {live && state !== 'done' && <BoothStatusBadge status={live} size="xs" />}
+              {s.booth.visitDay && <DayChip day={s.booth.visitDay} />}
+              {live && state !== 'done' && <StatusUpdatedLine status={live} className="min-w-0" />}
+            </span>
+          )}
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             {state === 'done' ? (
               <span className="text-bought">{t('route.allBought')}</span>

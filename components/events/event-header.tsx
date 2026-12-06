@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { SaveOfflineButton } from '@/components/pwa/save-offline-button'
+import { ImportExhibitorsDialog } from '@/components/import/import-exhibitors-dialog'
 import Link from 'next/link'
-import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, Ticket, Plane, Route, Upload, Users } from 'lucide-react'
+import { Globe, Lock, Map as MapIcon, MapPin, CalendarDays, Pencil, Share2, ShoppingBag, Ticket, Plane, Route, Upload, UserPlus, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { countdown, formatDateRange, formatMoney } from '@/lib/format'
@@ -33,6 +35,9 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
   const dateLabel = formatDateRange(event.date, event.dateTo, locale)
   // Many travel actions → icon-only secondary buttons on phones so they fit one row.
   const compact = !!(onParticipants || onImport) || conv
+  const [exhibitorsOpen, setExhibitorsOpen] = useState(false)
+  // "My haul" needs a person to have bought something for.
+  const showHaul = !!event.viewerPersonId
 
   return (
     <div className={cn('relative overflow-hidden rounded-2xl border p-5 sm:p-7', conv ? 'cover-conv border-conv/25' : 'cover-travel border-sky/20')}>
@@ -99,6 +104,18 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
               <Upload />
             </Button>
           )}
+          {conv && canEdit && (
+            <Button variant="outline" size="icon" className={cn(ghostCls, 'size-10')} onClick={() => setExhibitorsOpen(true)} aria-label={t('extras.importTitle')} title={t('extras.importTitle')}>
+              <UserPlus />
+            </Button>
+          )}
+          {showHaul && (
+            <Button asChild variant="outline" className={cn(ghostCls, 'max-sm:w-10 max-sm:px-0')}>
+              <Link href={`/events/${slug}/haul`} aria-label={t('extras.haulTitle')} title={t('extras.haulTitle')}>
+                <ShoppingBag /><span className="max-sm:sr-only lg:max-xl:sr-only">{t('extras.haulShort')}</span>
+              </Link>
+            </Button>
+          )}
           <SaveOfflineButton event={event} className={ghostCls} />
           {canShare && (
             <Button variant="outline" className={cn(ghostCls, compact ? 'max-sm:w-10 max-sm:px-0' : 'flex-1 sm:flex-none')} onClick={onShare} aria-label={t('sharing.share')}>
@@ -117,6 +134,7 @@ export function EventHeader({ event, canEdit, canShare, onEdit, onShare, onMap, 
           )}
         </div>
       </div>
+      {conv && canEdit && exhibitorsOpen && <ImportExhibitorsDialog open={exhibitorsOpen} onOpenChange={setExhibitorsOpen} event={event} />}
     </div>
   )
 }

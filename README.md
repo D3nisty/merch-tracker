@@ -21,7 +21,13 @@ Plan your merch purchases for anime conventions and travel destinations. Upload 
 - **Catalog annotations**: Drag a rectangle over an item on a scanned catalog page → it becomes a product with size and price variants. Zoom, pan and draw on touch screens too. *Serial drawing* for price lists with many unnamed prints: the next box inherits sizes, prices and category, and empty names are numbered automatically ("Print 4"). Swipe between catalog pages on mobile
 - **Shopping list**: Every item you drew on a booth's catalog pages in one list, with a crop of the picture — tap to jump to it
 - **Offline mode**: "Save offline" downloads an event (pages, catalog pictures, floor plans) for convention halls without reception; Plan / Bought marks made offline sync automatically when you're back online. Installable as an app (Add to Home Screen)
-- **My route**: Your planned booths highlighted on the hall plan in a walking order (must-haves first), with a next-stop card and visited ticks
+- **My route**: Your planned booths highlighted on the hall plan in a walking order (must-haves first), with a next-stop card and visited ticks, filterable by visit day
+- **Group coordination at the con**: live booth status (sold out / restock at 14:00 / closed + note) shared with everyone, buy items for friends and see "who owes whom", automatic refresh every 30 s
+- **Budget & cash**: your own budget per event with a warning before you overspend, payment method per purchase and a "cash left" counter; bundle hints like "1 more A4 and the 3-for-€40 deal applies"
+- **Fandom tags & visit days**: tag booths, filter the hall list by fandom, plan which day to visit each booth
+- **Page prices**: section prices per catalog page ("A3/A4/A6 = 20/15/6 €") fill in automatically when you pick a size
+- **Exhibitor import**: turn an artist-alley list (.xlsx / .csv) into halls and booths with numbers, links and tags
+- **Haul overview**: everything you bought with pictures, totals by category and booth, export and print to PDF
 - **Article galleries**: Multiple price sources per item (shop name, price, link) with "planned" / "paid" tracking
 - **Receipt mode**: Tick off purchases against a checklist while standing at the booth
 - **Cost tracking**: Per-booth, per-event, per-currency totals, with optional conversion to a display currency (Visa or ECB/Frankfurter rates)

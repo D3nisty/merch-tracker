@@ -40,7 +40,16 @@ export function isNetworkError(e: unknown) {
 }
 
 // ── Mark queue ──────────────────────────────────────────────────────────────
-export type MarkFlags = { isPlanned?: boolean; isPurchased?: boolean; quantity?: number; personId?: string }
+export type MarkFlags = {
+  isPlanned?: boolean
+  isPurchased?: boolean
+  quantity?: number
+  personId?: string
+  /** Who paid (null clears; omitted keeps). */
+  paidByPersonId?: string | null
+  /** 'cash' | 'card' | 'paypal' | 'other' (null clears; omitted keeps). */
+  paymentMethod?: string | null
+}
 export interface QueuedMark { productId: string; flags: MarkFlags; ts: number }
 
 const listeners = new Set<() => void>()
@@ -131,10 +140,11 @@ const isRemote = (p: string) => /^https?:\/\//i.test(p)
 function collect(event: Event, displayCurrency: string | null) {
   const slug = event.slug ?? event.id
   const pages = new Set<string>([`/`, `/events/${slug}`])
-  const data = new Set<string>([`/api/events/${slug}`, `/api/events/${event.id}`, '/api/events', '/api/auth/me', '/api/settings/public', '/api/persons'])
+  const data = new Set<string>([`/api/events/${slug}`, `/api/events/${event.id}`, '/api/events', '/api/auth/me', '/api/settings/public', '/api/persons', `/api/events/${event.id}/budget`])
   const media = new Set<string>()
   const currencies = new Set<string>()
   if (event.type === 'convention') pages.add(`/events/${slug}/hallplan`)
+  pages.add(`/events/${slug}/haul`)
   for (const loc of event.locations ?? []) {
     if (loc.floorPlanImage) media.add(loc.floorPlanImage)
     if (loc.layoutData) {

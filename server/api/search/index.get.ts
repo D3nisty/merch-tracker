@@ -51,10 +51,12 @@ export default defineEventHandler(async (event) => {
       .where(scoped(has(locations.name)))
       .limit(LIMIT).all()
 
-    boothRows = db.select({ id: booths.id, slug: booths.slug, name: booths.name, eventSlug: events.slug, eventName: events.name, eventType: events.type, locationName: locations.name })
+    boothRows = db.select({ id: booths.id, slug: booths.slug, name: booths.name, boothNr: booths.boothNr, tags: booths.tags, eventSlug: events.slug, eventName: events.name, eventType: events.type, locationName: locations.name })
       .from(booths).innerJoin(locations, eq(booths.locationId, locations.id)).innerJoin(events, eq(locations.eventId, events.id))
-      .where(scoped(has(booths.name)))
+      // Booth tags are a JSON string array; a substring match on the raw text is enough.
+      .where(scoped(or(has(booths.name), has(booths.boothNr), has(booths.tags))))
       .limit(LIMIT).all()
+      .map(r => { let tags: string[] = []; try { tags = r.tags ? JSON.parse(r.tags) : [] } catch { /* ignore */ } return { ...r, tags } })
 
     productRows = db.select({ id: products.id, name: products.name, price: products.price, currency: products.currency, boothSlug: booths.slug, boothName: booths.name, eventSlug: events.slug })
       .from(products).innerJoin(booths, eq(products.boothId, booths.id)).innerJoin(locations, eq(booths.locationId, locations.id)).innerJoin(events, eq(locations.eventId, events.id))

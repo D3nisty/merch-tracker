@@ -8,12 +8,13 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { getEventCoordinates } from '@dnd-kit/utilities'
-import { GripVertical } from 'lucide-react'
+import { GripVertical, Hash, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useT } from '@/lib/i18n'
 import { useEventsStore, type Booth, type Event } from '@/stores/events'
 import { BoothTile } from './booth-tile'
 import { LocationSection } from './location-section'
+import { matchesTags, tagCounts } from '@/components/intel/intel'
 
 type Order = Record<string, string[]>
 
@@ -70,6 +71,13 @@ export function LocationsBoard({ event, canEdit, personId, showMoney, onAddBooth
   const conv = event.type === 'convention'
   const eventSlug = event.slug ?? event.id
   const locations = event.locations ?? []
+
+  // Fandom tag filter (any-of). Drag & drop is off while filtering so a reorder never acts on hidden booths.
+  const [selectedTags, setSelectedTags] = useState<string[]>([])
+  const allTags = useMemo(() => tagCounts(locations.flatMap((l) => l.booths ?? [])), [locations])
+  const activeTags = selectedTags.filter((s) => allTags.some((x) => x.tag.toLowerCase() === s.toLowerCase()))
+  const filtering = activeTags.length > 0
+  const toggleTag = (tag: string) => setSelectedTags((cur) => (cur.some((c) => c.toLowerCase() === tag.toLowerCase()) ? cur.filter((c) => c.toLowerCase() !== tag.toLowerCase()) : [...cur, tag]))
 
   const [active, setActive] = useState<{ id: string; type: 'location' | 'booth' } | null>(null)
   // Booth arrangement while a booth drag is in flight (cross-hall moves happen in onDragOver).
@@ -181,11 +189,50 @@ export function LocationsBoard({ event, canEdit, personId, showMoney, onAddBooth
       onDragEnd={onDragEnd}
       onDragCancel={reset}
     >
+      {allTags.length > 0 && (
+        <div className="mb-4 flex items-center gap-2">
+          <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-muted-foreground" title={t('intel.filterTags')}>
+            <Hash className="size-3.5" /><span className="max-sm:sr-only">{t('intel.filterTags')}</span>
+          </span>
+          <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto scrollbar-none" role="group" aria-label={t('intel.filterTags')}>
+            {allTags.map(({ tag, count }) => {
+              const on = activeTags.some((s) => s.toLowerCase() === tag.toLowerCase())
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggleTag(tag)}
+                  className={cn(
+                    'flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors',
+                    on ? (conv ? 'border-conv bg-conv/15 text-conv' : 'border-sky bg-sky/15 text-sky') : 'border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                  )}
+                >
+                  {tag}<span className="mono text-[10px] opacity-70">{count}</span>
+                </button>
+              )
+            })}
+          </div>
+          {filtering && (
+            <button type="button" onClick={() => setSelectedTags([])} className="flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold text-muted-foreground hover:text-foreground">
+              <X className="size-3.5" /><span className="max-sm:sr-only">{t('intel.clearFilter')}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <SortableContext items={locations.map((l) => l.id)} strategy={verticalListSortingStrategy}>
         <div className="space-y-4">
+          {filtering && !locations.some((l) => (l.booths ?? []).some((b) => matchesTags(b, activeTags))) && (
+            <p className="rounded-2xl border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">{t('intel.noTagMatches')}</p>
+          )}
           {locations.map((loc) => {
             const ids = dragOrder?.[loc.id]
-            const booths = ids ? ids.map((id) => boothById.get(id)).filter((b): b is Booth => !!b) : (loc.booths ?? [])
+            let booths = ids ? ids.map((id) => boothById.get(id)).filter((b): b is Booth => !!b) : (loc.booths ?? [])
+            if (filtering) {
+              booths = booths.filter((b) => matchesTags(b, activeTags))
+              if (!booths.length) return null
+            }
             return (
               <LocationSection
                 key={loc.id}
@@ -198,6 +245,7 @@ export function LocationsBoard({ event, canEdit, personId, showMoney, onAddBooth
                 personId={personId}
                 showMoney={showMoney}
                 compact={active?.type === 'location'}
+                dragDisabled={filtering}
                 onAddBooth={onAddBooth}
                 onDelete={onDeleteLocation}
               />

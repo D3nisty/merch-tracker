@@ -32,7 +32,7 @@ export function SettlementsCard({ event }: { event: Event }) {
             {t('receipts.settlementsTitle')}
             <span className="mono rounded-md bg-sky/12 px-1.5 py-0.5 text-[10px] font-bold text-sky">{settlements.length}</span>
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t('receipts.settlementsHint', { currency: target })}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t('money.settlementsHint', { currency: target })}</p>
         </div>
       </header>
 

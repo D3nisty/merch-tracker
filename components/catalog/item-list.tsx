@@ -11,6 +11,8 @@ import { formatMoney } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useEventsStore, type Product } from '@/stores/events'
+import { BundleHints } from '@/components/money/bundle-hints'
+import { BuyForButton, PaidForChips, PayMethodMenu, useMarkRunner } from '@/components/money/mark-extras'
 import { groupState, STATE_STYLES, type ItemGroup, type Rect } from './shared'
 
 /** The drawn region cropped out of the page — prints often have no real name, the picture is the name. */
@@ -41,20 +43,23 @@ export function priceRange(g: ItemGroup, locale: 'en' | 'de'): string {
   return lo === hi ? formatMoney(lo, cur, locale) : `${formatMoney(lo, cur, locale)}–${formatMoney(hi, cur, locale).replace(/^[^\d]*/, '')}`
 }
 
-/** Plan / Bought / quantity for one product row, for the viewer's own person. */
+/**
+ * Plan / Bought / quantity for one product row, for the viewer's own person —
+ * plus the money extras: payment method of the viewer's purchase, "buy for
+ * someone else" and the paid-for chips.
+ */
 export function MarkControls({ product, canMark, size = 'md' }: { product: Product; canMark: boolean; size?: 'md' | 'lg' }) {
   const { t } = useT()
-  const setMark = useEventsStore(s => s.setMark)
   const myQty = useEventsStore(s => s.myQty)
-  const [busy, setBusy] = useState(false)
+  const event = useEventsStore(s => s.currentEvent)
+  const { busy, run } = useMarkRunner(product.id)
   if (!canMark) return null
+  const me = event?.viewerPersonId ?? null
   const qty = myQty(product)
   const marked = product.isPlanned || product.isPurchased
-  const run = async (flags: Parameters<typeof setMark>[1]) => {
-    if (busy) return
-    setBusy(true)
-    try { await setMark(product.id, flags) } catch (e) { toast.error(errorMessage(e)) } finally { setBusy(false) }
-  }
+  const own = me ? (product.marks ?? []).find(m => m.personId === me) : undefined
+  // Payment method only for purchases the viewer paid themselves.
+  const selfPaid = product.isPurchased && !(own?.paidByPersonId && own.paidByPersonId !== me)
   const h = size === 'lg' ? 'h-11' : 'h-9'
   const pill = (on: boolean, tone: 'planned' | 'bought') => cn(
     'inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-bold transition-colors disabled:opacity-60',
@@ -64,32 +69,39 @@ export function MarkControls({ product, canMark, size = 'md' }: { product: Produ
       : 'border-border text-foreground hover:border-muted-foreground',
   )
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="flex min-w-[12rem] flex-1 gap-2">
-        <button type="button" disabled={busy} className={pill(product.isPlanned, 'planned')} onClick={() => run({ isPlanned: !product.isPlanned })} aria-pressed={product.isPlanned}>
-          <Star className={cn('size-3.5', product.isPlanned && 'fill-current')} />{product.isPlanned ? t('picker.planned') : t('picker.plan')}
-        </button>
-        <button type="button" disabled={busy} className={pill(product.isPurchased, 'bought')} onClick={() => run({ isPurchased: !product.isPurchased })} aria-pressed={product.isPurchased}>
-          <Check className="size-3.5" />{product.isPurchased ? t('picker.bought') : t('picker.buy')}
-        </button>
-      </div>
-      {marked && (
-        <div className={cn('flex items-center rounded-lg border border-border', h)} aria-label={t('picker.quantity')}>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label="−"
-            className="flex h-full w-10 items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => (qty <= 1 ? run({ isPlanned: false, isPurchased: false }) : run({ quantity: qty - 1 }))}
-          >
-            <Minus className="size-3.5" />
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-[12rem] flex-1 gap-2">
+          <button type="button" disabled={busy} className={pill(product.isPlanned, 'planned')} onClick={() => run({ isPlanned: !product.isPlanned })} aria-pressed={product.isPlanned}>
+            <Star className={cn('size-3.5', product.isPlanned && 'fill-current')} />{product.isPlanned ? t('picker.planned') : t('picker.plan')}
           </button>
-          <span className="mono w-6 text-center text-sm">{qty}</span>
-          <button type="button" disabled={busy} aria-label="+" className="flex h-full w-10 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => run({ quantity: qty + 1 })}>
-            <Plus className="size-3.5" />
+          <button type="button" disabled={busy} className={pill(product.isPurchased, 'bought')} onClick={() => run({ isPurchased: !product.isPurchased })} aria-pressed={product.isPurchased}>
+            <Check className="size-3.5" />{product.isPurchased ? t('picker.bought') : t('picker.buy')}
           </button>
         </div>
-      )}
+        <div className="flex items-center gap-2">
+          {marked && (
+            <div className={cn('flex items-center rounded-lg border border-border', h)} aria-label={t('picker.quantity')}>
+              <button
+                type="button"
+                disabled={busy}
+                aria-label="−"
+                className="flex h-full w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+                onClick={() => (qty <= 1 ? run({ isPlanned: false, isPurchased: false }) : run({ quantity: qty - 1 }))}
+              >
+                <Minus className="size-3.5" />
+              </button>
+              <span className="mono w-6 text-center text-sm">{qty}</span>
+              <button type="button" disabled={busy} aria-label="+" className="flex h-full w-10 items-center justify-center text-muted-foreground hover:text-foreground" onClick={() => run({ quantity: qty + 1 })}>
+                <Plus className="size-3.5" />
+              </button>
+            </div>
+          )}
+          {selfPaid && <PayMethodMenu value={own?.paymentMethod} onPick={m => run({ paymentMethod: m })} className={h} />}
+          {event && me && <BuyForButton product={product} event={event} me={me} busy={busy} run={run} className={h} />}
+        </div>
+      </div>
+      {event && me && <PaidForChips product={product} event={event} me={me} busy={busy} run={run} />}
     </div>
   )
 }
@@ -114,6 +126,7 @@ export function ItemCard({
   const [confirm, setConfirm] = useState(false)
   const st = groupState(group)
   const first = group.variants[0]!
+  const booth = useEventsStore(s => s.currentEvent?.locations?.flatMap(l => l.booths ?? []).find(b => b.id === first.boothId))
   const sizes = group.variants.filter(v => v.size).length
   const meta = [first.category, sizes > 1 ? t('picker.nSizes', { n: sizes }) : group.variants[0]?.size].filter(Boolean).join(' · ')
 
@@ -146,6 +159,7 @@ export function ItemCard({
               <MarkControls product={v} canMark={canMark} />
             </div>
           ))}
+          {canMark && <BundleHints booth={booth} products={group.variants} />}
           <div className="flex flex-wrap items-center gap-1">
             {onFocus && group.rect && (
               <Button variant="ghost" size="sm" onClick={onFocus}><Focus /> {t('picker.zoomTo')}</Button>

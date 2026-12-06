@@ -78,11 +78,14 @@ interface Props {
   showMoney: boolean
   /** Forced-collapsed while a hall is being dragged. */
   compact: boolean
+  /** Turns off hall + booth drag handles (e.g. while the board is filtered). */
+  dragDisabled?: boolean
   onAddBooth: (locationId: string) => void
   onDelete: (locationId: string) => void
 }
 
-export function LocationSection({ event, location, booths, eventSlug, conv, canEdit, personId, showMoney, compact, onAddBooth, onDelete }: Props) {
+export function LocationSection({ event, location, booths, eventSlug, conv, canEdit, personId, showMoney, compact, dragDisabled = false, onAddBooth, onDelete }: Props) {
+  const canDrag = canEdit && !dragDisabled
   const { t, locale } = useT()
   const updateLocation = useEventsStore((s) => s.updateLocation)
   const [expanded, setExpanded] = useState(true)
@@ -96,7 +99,7 @@ export function LocationSection({ event, location, booths, eventSlug, conv, canE
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: location.id,
     data: { type: 'location' },
-    disabled: !canEdit,
+    disabled: !canDrag,
   })
 
   const open = expanded && !compact
@@ -138,7 +141,7 @@ export function LocationSection({ event, location, booths, eventSlug, conv, canE
       )}
     >
       <header className={cn('flex items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-3', open && 'border-b border-border-soft')}>
-        {canEdit && (
+        {canDrag && (
           <DragHandle ref={setActivatorNodeRef} label={t('common.drag')} className="size-10 sm:size-8" {...attributes} {...listeners} />
         )}
         <button
@@ -275,7 +278,7 @@ export function LocationSection({ event, location, booths, eventSlug, conv, canE
             ) : (
               <div className={cn('grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:grid-cols-3', conv && '2xl:grid-cols-4')}>
                 {booths.map((b) => (
-                  <SortableBooth key={b.id} booth={b} eventSlug={eventSlug} conv={conv} personId={personId} showMoney={showMoney} canDrag={canEdit} />
+                  <SortableBooth key={b.id} booth={b} eventSlug={eventSlug} conv={conv} personId={personId} showMoney={showMoney} canDrag={canDrag} />
                 ))}
               </div>
             )}

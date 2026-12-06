@@ -18,6 +18,7 @@ import {
   type PlanEntry, type PlanItem, type PlanPage, type Rect, type ReplicateDirection,
 } from './layout'
 import type { RouteMapState } from './route'
+import { isUnavailable } from '@/components/intel/intel'
 
 type Mode = 'view' | 'arrange' | 'draw' | 'remove'
 type Handle = 'move' | 'nw' | 'ne' | 'sw' | 'se'
@@ -734,6 +735,8 @@ export function HallPlan({
                           rs?.state === 'stop' && 'z-[1] border-planned bg-planned/85',
                           rs?.state === 'visited' && 'border-muted-foreground/60 bg-muted-foreground/25 opacity-75',
                           rs?.state === 'done' && 'border-bought bg-bought/55 opacity-80',
+                          // Reported sold out / closed: still a stop, but visibly skipped.
+                          rs && rs.state !== 'done' && isUnavailable(it.booth?.status) && 'opacity-40 grayscale',
                           match && 'border-conv',
                           sel && 'border-foreground',
                         )}
@@ -827,6 +830,7 @@ export function HallPlan({
                         rs.state === 'stop' && 'z-[3] border-card bg-planned text-on-accent',
                         rs.state === 'visited' && 'z-[2] border-card bg-muted text-muted-foreground',
                         rs.state === 'done' && 'z-[2] border-card bg-bought text-on-accent',
+                        rs.state !== 'done' && isUnavailable(it.booth?.status) && 'opacity-50 grayscale line-through',
                       )}
                       style={{
                         left: pct(it.rect.x + it.rect.w / 2, W), top: pct(it.rect.y + it.rect.h / 2, H),

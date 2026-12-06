@@ -285,6 +285,15 @@ export function useDb() {
       UNIQUE(booth_id, group_id)
     );
 
+    CREATE TABLE IF NOT EXISTS booth_status (
+      booth_id TEXT PRIMARY KEY REFERENCES booths(id) ON DELETE CASCADE,
+      status TEXT NOT NULL CHECK(status IN ('open','closed','sold_out','restock')),
+      note TEXT,
+      restock_at TEXT,
+      updated_by_person_id TEXT REFERENCES persons(id) ON DELETE SET NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS itinerary_items (
       id TEXT PRIMARY KEY,
       event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
@@ -324,6 +333,18 @@ export function useDb() {
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS event_budgets (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      budget REAL,
+      currency TEXT NOT NULL DEFAULT 'EUR',
+      cash_start REAL,
+      cash_currency TEXT NOT NULL DEFAULT 'EUR',
+      updated_at TEXT NOT NULL,
+      UNIQUE(event_id, person_id)
+    );
   `)
 
   // Column migrations for existing databases (ALTER TABLE is idempotent via try/catch)
@@ -348,6 +369,8 @@ export function useDb() {
   try { sqlite.exec(`ALTER TABLE catalog_images ADD COLUMN parent_id TEXT`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE catalog_images ADD COLUMN latitude REAL`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE catalog_images ADD COLUMN longitude REAL`) } catch { /* already exists */ }
+  // Page prices: JSON [{ size, price, currency }] — section prices printed on a catalog page.
+  try { sqlite.exec(`ALTER TABLE catalog_images ADD COLUMN price_list TEXT`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE location_receipts ADD COLUMN paid_by_person_id TEXT REFERENCES persons(id) ON DELETE SET NULL`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE products ADD COLUMN split_among_marked INTEGER NOT NULL DEFAULT 0`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE location_receipt_items ADD COLUMN split_among_marked INTEGER NOT NULL DEFAULT 0`) } catch { /* already exists */ }
@@ -367,6 +390,9 @@ export function useDb() {
   try { sqlite.exec(`ALTER TABLE booth_discounts ADD COLUMN bundle_currency TEXT`) } catch { /* already exists */ }
   // product_person_marks gained per-person quantity for "I want 2 of this".
   try { sqlite.exec(`ALTER TABLE product_person_marks ADD COLUMN quantity INTEGER NOT NULL DEFAULT 1`) } catch { /* already exists */ }
+  // Money: "bought for you" (who paid for this person's purchase) + payment method.
+  try { sqlite.exec(`ALTER TABLE product_person_marks ADD COLUMN paid_by_person_id TEXT REFERENCES persons(id) ON DELETE SET NULL`) } catch { /* already exists */ }
+  try { sqlite.exec(`ALTER TABLE product_person_marks ADD COLUMN payment_method TEXT`) } catch { /* already exists */ }
   // Booths gained an optional icon (small avatar shown on the dashboard tile
   // + booth detail header). Either a local upload path or an external URL.
   try { sqlite.exec(`ALTER TABLE booths ADD COLUMN icon_path TEXT`) } catch { /* already exists */ }
@@ -379,6 +405,9 @@ export function useDb() {
   // existing rows are backfilled below in creation order.
   try { sqlite.exec(`ALTER TABLE locations ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`) } catch { /* already exists */ }
   try { sqlite.exec(`ALTER TABLE booths ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0`) } catch { /* already exists */ }
+  // Booth intel: fandom tags (JSON string array) + planned visit day (ISO date).
+  try { sqlite.exec(`ALTER TABLE booths ADD COLUMN tags TEXT`) } catch { /* already exists */ }
+  try { sqlite.exec(`ALTER TABLE booths ADD COLUMN visit_day TEXT`) } catch { /* already exists */ }
 
   // Backfill slugs for existing events that don't have one
   const needsSlug = sqlite.prepare('SELECT id, name FROM events WHERE slug IS NULL').all() as { id: string; name: string }[]

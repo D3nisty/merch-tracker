@@ -11,6 +11,9 @@ import { useEventsStore, type Booth } from '@/stores/events'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { boothStatus, STATUS_STYLE } from './layout'
+import { BoothStatusControl } from '@/components/intel/booth-status'
+import { DayChip } from '@/components/intel/day-picker'
+import { boothTags } from '@/components/intel/intel'
 
 interface Props {
   booth: Booth | null
@@ -66,6 +69,13 @@ export function BoothPanel({ booth, href, canEditBooth, canDeleteBooth, canMark,
             {canDeleteBooth && <Button size="icon" variant="ghost" className="-mr-2 size-10 text-must hover:text-must" aria-label={t('common.delete')} onClick={onDelete}><Trash2 /></Button>}
           </span>
         </div>
+        {(booth.visitDay || boothTags(booth).length > 0) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-5.5">
+            {booth.visitDay && <DayChip day={booth.visitDay} />}
+            {boothTags(booth).slice(0, 4).map(tag => <span key={tag} className="rounded-full border border-conv/30 px-1.5 py-px text-[10px] font-medium text-conv">#{tag}</span>)}
+          </div>
+        )}
+        <div className="pl-5.5"><BoothStatusControl booth={booth} canSet={canMark} conv /></div>
       </div>
 
       <div className="max-h-80 space-y-0.5 overflow-y-auto p-2">

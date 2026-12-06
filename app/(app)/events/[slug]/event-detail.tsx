@@ -27,6 +27,7 @@ import { ShareEventDialog } from '@/components/events/share-event-dialog'
 import { QrScannerDialog } from '@/components/events/qr-scanner-dialog'
 import { TripCalendar, TripTimetable } from '@/components/travel/trip-views'
 import { SettlementsCard } from '@/components/travel/settlements-card'
+import { BudgetTile } from '@/components/money/budget-tile'
 import { ParticipantsDialog } from '@/components/travel/participants-dialog'
 import { TripMapDialog } from '@/components/travel/trip-map-dialog'
 import { ImportTravelDialog } from '@/components/travel/import-travel-dialog'
@@ -229,6 +230,13 @@ function EventDetailLoaded() {
         </div>
       )}
 
+      {isLoggedIn && event.viewerPersonId && (
+        <div className="mt-4">
+          <BudgetTile event={event} />
+        </div>
+      )}
+
+      {/* Receipt + "bought for you" debts — conventions and travel alike. */}
       <div className="mt-4 empty:hidden">
         <SettlementsCard event={event} />
       </div>

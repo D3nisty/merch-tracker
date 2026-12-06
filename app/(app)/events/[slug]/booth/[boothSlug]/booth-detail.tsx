@@ -33,6 +33,9 @@ import { EditBoothDialog } from '@/components/booth/edit-booth-dialog'
 import { ShareBoothDialog } from '@/components/booth/share-booth-dialog'
 import { useBoothPresets } from '@/components/booth/use-booth-presets'
 import { formatCostMap, subtractMap } from '@/components/booth/shared'
+import { BoothStatusControl } from '@/components/intel/booth-status'
+import { DayChip, DayPicker } from '@/components/intel/day-picker'
+import { boothTags, eventDays } from '@/components/intel/intel'
 
 type Tab = 'items' | 'catalog' | 'articles' | 'receipts'
 const TABS: Tab[] = ['items', 'catalog', 'articles', 'receipts']
@@ -72,6 +75,7 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
   const deleteBooth = useEventsStore((s) => s.deleteBooth)
   const uploadBoothIcon = useEventsStore((s) => s.uploadBoothIcon)
   const deleteProduct = useEventsStore((s) => s.deleteProduct)
+  const updateBooth = useEventsStore((s) => s.updateBooth)
   const presets = useBoothPresets(booth.id)
 
   const conv = event.type === 'convention'
@@ -148,6 +152,11 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
   }
 
   const shopCats = (booth.shopCategory ?? '').split(',').map((c) => c.trim()).filter(Boolean)
+  const tags = boothTags(booth)
+  const days = eventDays(event)
+  async function setVisitDay(day: string | null) {
+    try { await updateBooth(booth.id, { visitDay: day }) } catch (err) { toast.error(errorMessage(err)) }
+  }
   const tabLabels: Record<Tab, string> = {
     items: t('booth.tabItems'),
     catalog: t('booth.tabCatalog'),
@@ -223,7 +232,21 @@ function BoothView({ slug, booth, location }: { slug: string; booth: Booth; loca
                 {shopCats.map((c) => <span key={c} className={cn('rounded-md px-2 py-0.5 text-[11px]', conv ? 'bg-conv/15 text-conv' : 'bg-sky/10 text-sky')}>{c}</span>)}
               </div>
             )}
+            {tags.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {tags.map((tag) => <span key={tag} className="rounded-full border border-conv/30 px-2 py-0.5 text-[11px] font-medium text-conv">#{tag}</span>)}
+              </div>
+            )}
             {booth.notes && <p className="mt-2 whitespace-pre-line text-xs text-faint">{booth.notes}</p>}
+            {days.length > 1 && canEdit ? (
+              <div className="mt-2.5 flex min-w-0 items-center gap-2">
+                <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">{t('intel.visitDay')}</span>
+                <DayPicker days={days} value={booth.visitDay ?? null} onChange={setVisitDay} anyLabel={t('intel.anyDay')} tone={conv ? 'conv' : 'sky'} size="sm" className="min-w-0" />
+              </div>
+            ) : booth.visitDay ? (
+              <div className="mt-2"><DayChip day={booth.visitDay} /></div>
+            ) : null}
+            <BoothStatusControl booth={booth} canSet={isLoggedIn} conv={conv} />
           </div>
         </div>
 

@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import { useCurrencyStore } from '@/stores/currency'
 import type { Person } from '@/stores/persons'
 import { enqueueMark, isNetworkError, pendingMarks, type MarkFlags } from '@/lib/offline'
+import { lastPaymentMethod } from '@/lib/payment'
 
 // Apply a mark locally (offline queue / optimistic). Mirrors the server: a mark with
 // both flags false disappears, quantity defaults to 1.
@@ -17,13 +18,20 @@ function applyLocalMark(ev: Event, productId: string, flags: MarkFlags) {
     for (const booth of loc.booths ?? []) {
       const p = booth.products?.find(x => x.id === productId)
       if (!p) continue
-      const marks = (p.marks ?? []).map(m => ({ ...m }))
-      const cur = marks.find(m => m.personId === pid)
-      const next = {
+      const marks: ProductMark[] = (p.marks ?? []).map(m => ({ ...m }))
+      const cur: ProductMark | undefined = marks.find(m => m.personId === pid)
+      const isPurchased = flags.isPurchased ?? cur?.isPurchased ?? false
+      let paidBy: string | null = flags.paidByPersonId !== undefined ? flags.paidByPersonId : (cur?.paidByPersonId ?? null)
+      if (!isPurchased || paidBy === pid) paidBy = null
+      const method = flags.paymentMethod !== undefined ? flags.paymentMethod : (cur?.paymentMethod ?? null)
+      const next: ProductMark = {
         personId: pid,
         isPlanned: flags.isPlanned ?? cur?.isPlanned ?? false,
-        isPurchased: flags.isPurchased ?? cur?.isPurchased ?? false,
+        isPurchased,
         quantity: Math.max(1, flags.quantity ?? cur?.quantity ?? 1),
+        paidByPersonId: paidBy,
+        paymentMethod: isPurchased ? method : null,
+        updatedAt: new Date().toISOString(),
       }
       const rest = marks.filter(m => m.personId !== pid)
       p.marks = next.isPlanned || next.isPurchased ? [...rest, next] : rest
@@ -137,6 +145,12 @@ export interface ProductMark {
   isPlanned: boolean
   isPurchased: boolean
   quantity: number
+  // "Bought for you": who paid for this person's purchase (null/absent = they did).
+  paidByPersonId?: string | null
+  // 'cash' | 'card' | 'paypal' | 'other' while purchased.
+  paymentMethod?: string | null
+  // Last change (ISO) — the date mark-based settlements convert at.
+  updatedAt?: string
 }
 
 // Discount rule attached to a booth, narrowed to products with the given size
@@ -386,6 +400,24 @@ export interface Booth {
   // this over `authStore.isEditing` so booth-share users with role='user'
   // still see edit affordances on the booths they're shared on.
   canEdit?: boolean
+  // Booth intel: fandom tags, planned visit day (ISO date) and the live
+  // group-shared status (null = nobody has reported anything).
+  tags?: string[] | null
+  visitDay?: string | null
+  status?: BoothLiveStatus | null
+}
+
+export type BoothStatusKind = 'open' | 'closed' | 'sold_out' | 'restock'
+
+export interface BoothLiveStatus {
+  boothId: string
+  status: BoothStatusKind
+  note: string | null
+  restockAt: string | null
+  updatedByPersonId: string | null
+  updatedByName: string | null
+  updatedByColor: string | null
+  updatedAt: string
 }
 
 export interface CatalogImage {
@@ -403,6 +435,9 @@ export interface CatalogImage {
   parentId: string | null
   latitude: number | null
   longitude: number | null
+  // Page prices ("A3/A4/A6 | 20/15/6€"). The event GET sends the raw JSON text,
+  // the image PUT the parsed array — read it through pagePrices() in components/catalog/shared.ts.
+  priceList?: Array<{ size: string; price: number; currency: string }> | string | null
   createdAt: string
 }
 
@@ -652,7 +687,8 @@ function perReceiptDebts(receipt: LocationReceipt, location: Location): ReceiptD
   for (const booth of includeProducts ? (location.booths ?? []) : []) {
     for (const p of booth.products ?? []) {
       if (p.price == null || p.price <= 0) continue
-      const purchasedMarks = (p.marks ?? []).filter(m => m.isPurchased)
+      // Marks with their own payer ("bought for you") settle via markDebts().
+      const purchasedMarks = (p.marks ?? []).filter(m => m.isPurchased && !m.paidByPersonId)
       if (!purchasedMarks.length) continue
       if (p.splitAmongMarked && purchasedMarks.length > 1) {
         const perPerson = p.price / purchasedMarks.length
@@ -689,6 +725,34 @@ function perReceiptDebts(receipt: LocationReceipt, location: Location): ReceiptD
   return out
 }
 
+// "Bought for you" debts, for ALL event types: every purchased mark whose
+// `paidByPersonId` is someone else → the marker owes the payer price × qty in
+// the product's currency. `date` (YYYY-MM-DD) is the mark's last change, used
+// for the historical FX rate (falls back to today).
+export type MarkDebt = { debtorPersonId: string; creditorPersonId: string; currency: string; amount: number; date: string }
+export function markDebts(ev: Event | null): MarkDebt[] {
+  const out: MarkDebt[] = []
+  const today = new Date().toISOString().slice(0, 10)
+  for (const loc of ev?.locations ?? []) {
+    for (const booth of loc.booths ?? []) {
+      for (const p of booth.products ?? []) {
+        if (p.price == null || p.price <= 0) continue
+        for (const m of p.marks ?? []) {
+          if (!m.isPurchased || !m.paidByPersonId || m.paidByPersonId === m.personId) continue
+          out.push({
+            debtorPersonId: m.personId,
+            creditorPersonId: m.paidByPersonId,
+            currency: p.currency || 'EUR',
+            amount: p.price * Math.max(1, m.quantity ?? 1),
+            date: m.updatedAt ? m.updatedAt.slice(0, 10) : today,
+          })
+        }
+      }
+    }
+  }
+  return out
+}
+
 // ── Tree walkers (work on plain state AND immer drafts) ──────────────────
 function findBooth(ev: Event | null, boothId: string | undefined): Booth | undefined {
   for (const loc of ev?.locations ?? []) {
@@ -719,6 +783,10 @@ export interface EventsState {
 
   fetchEvents: () => Promise<void>
   fetchEvent: (id: string) => Promise<void>
+  /** Background refresh for live updates: no loading flag, drops the result if local state changed meanwhile. */
+  refreshEvent: (id: string) => Promise<void>
+  setBoothStatus: (boothId: string, data: { status: BoothStatusKind; note?: string | null; restockAt?: string | null }) => Promise<BoothLiveStatus>
+  clearBoothStatus: (boothId: string) => Promise<void>
   createEvent: (data: Partial<Event>) => Promise<Event>
   updateEvent: (id: string, data: Partial<Event>) => Promise<Event>
   deleteEvent: (id: string) => Promise<void>
@@ -749,7 +817,7 @@ export interface EventsState {
   updateProduct: (id: string, data: Partial<Product>) => Promise<Product>
   deleteProduct: (id: string) => Promise<void>
 
-  setMark: (productId: string, flags: { isPlanned?: boolean; isPurchased?: boolean; quantity?: number; personId?: string }) => Promise<MarkResponse>
+  setMark: (productId: string, flags: MarkFlags) => Promise<MarkResponse>
   togglePurchased: (product: Product) => Promise<MarkResponse>
   myMark: (p: Product) => ProductMark | null
   myQty: (p: Product) => number
@@ -871,6 +939,40 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
     } finally {
       set(s => { s.loading = false })
     }
+  },
+
+  refreshEvent: async (id) => {
+    const before = get().currentEvent
+    if (!before || (before.id !== id && before.slug !== id)) return
+    const ev = await api<Event>(`/api/events/${id}`)
+    // Any local change while the request was in flight (optimistic mark, edit, …)
+    // produces a new currentEvent reference — keep it and let the next tick catch up.
+    if (get().currentEvent !== before) return
+    set(s => {
+      s.currentEvent = ev
+      for (const m of pendingMarks()) applyLocalMark(s.currentEvent as Event, m.productId, m.flags)
+    })
+  },
+
+  setBoothStatus: async (boothId, data) => {
+    const status = await api<BoothLiveStatus>(`/api/booths/${boothId}/status`, { method: 'PUT', body: data })
+    set(s => {
+      for (const loc of s.currentEvent?.locations ?? []) {
+        const b = loc.booths?.find(x => x.id === boothId)
+        if (b) b.status = status
+      }
+    })
+    return status
+  },
+
+  clearBoothStatus: async (boothId) => {
+    await api(`/api/booths/${boothId}/status`, { method: 'DELETE' })
+    set(s => {
+      for (const loc of s.currentEvent?.locations ?? []) {
+        const b = loc.booths?.find(x => x.id === boothId)
+        if (b) b.status = null
+      }
+    })
   },
 
   createEvent: async (data) => {
@@ -1161,7 +1263,16 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
   // access to the event; otherwise the server 403s). `quantity` is the
   // per-person count (defaults to 1 server-side when omitted on first mark;
   // preserved on subsequent updates unless explicitly overridden).
-  setMark: async (productId, flags) => {
+  setMark: async (productId, inFlags) => {
+    // Ticking Bought where the viewer is the one paying (own mark, or "paid by
+    // me" for someone else) picks this device's last-used payment method, so
+    // every Bought checkbox in the app records a method without extra taps.
+    let flags = inFlags
+    const viewerPid = get().currentEvent?.viewerPersonId ?? null
+    if (flags.isPurchased === true && flags.paymentMethod === undefined && viewerPid) {
+      const payer = flags.paidByPersonId ?? (!flags.personId || flags.personId === viewerPid ? viewerPid : null)
+      if (payer === viewerPid) flags = { ...flags, paymentMethod: lastPaymentMethod() }
+    }
     let res: MarkResponse
     try {
       res = await api<MarkResponse>(
@@ -1524,39 +1635,45 @@ export const useEventsStore = create<EventsState>()(immer((set, get) => ({
     const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`
     const pairLow = (a: string, b: string) => a < b ? a : b
 
+    const addDebt = (d: string, c: string, byCurrency: Record<string, number>, date: string) => {
+      const key = pairKey(d, c)
+      const pair = pairs.get(key) ?? { converted: 0, partial: false, byCurrency: {} }
+      const dir = d === pairLow(d, c) ? 1 : -1
+
+      // Convert this contribution to displayCurrency at its historical
+      // rate. Sum into the directed pair total.
+      let receiptConverted = 0
+      for (const [cur, amt] of Object.entries(byCurrency)) {
+        if (cur.toUpperCase() === target) {
+          receiptConverted += amt
+        } else {
+          const conv = currencyStore.convert(amt, cur, date)
+          if (conv) {
+            receiptConverted += conv.value
+          } else {
+            pair.partial = true
+          }
+        }
+        // For the transparency breakdown we add unsigned amounts —
+        // direction stays implicit in the per-receipt grouping rather
+        // than being baked into per-currency netting (which would lose
+        // detail if a pair had multi-currency reverse flows).
+        pair.byCurrency[cur] = (pair.byCurrency[cur] ?? 0) + amt
+      }
+      pair.converted += dir * receiptConverted
+      pairs.set(key, pair)
+    }
+
     for (const loc of ev.locations) {
       for (const r of loc.receipts ?? []) {
-        const receiptDate = r.createdAt
         for (const entry of perReceiptDebts(r, loc)) {
-          const { debtorPersonId: d, creditorPersonId: c, byCurrency } = entry
-          const key = pairKey(d, c)
-          const pair = pairs.get(key) ?? { converted: 0, partial: false, byCurrency: {} }
-          const dir = d === pairLow(d, c) ? 1 : -1
-
-          // Convert this receipt's contribution to displayCurrency at its
-          // historical rate. Sum into the directed pair total.
-          let receiptConverted = 0
-          for (const [cur, amt] of Object.entries(byCurrency)) {
-            if (cur.toUpperCase() === target) {
-              receiptConverted += amt
-            } else {
-              const conv = currencyStore.convert(amt, cur, receiptDate)
-              if (conv) {
-                receiptConverted += conv.value
-              } else {
-                pair.partial = true
-              }
-            }
-            // For the transparency breakdown we add unsigned amounts —
-            // direction stays implicit in the per-receipt grouping rather
-            // than being baked into per-currency netting (which would lose
-            // detail if a pair had multi-currency reverse flows).
-            pair.byCurrency[cur] = (pair.byCurrency[cur] ?? 0) + amt
-          }
-          pair.converted += dir * receiptConverted
-          pairs.set(key, pair)
+          addDebt(entry.debtorPersonId, entry.creditorPersonId, entry.byCurrency, r.createdAt)
         }
       }
+    }
+    // "Bought for you" marks (conventions + travel), netted with receipts.
+    for (const m of markDebts(ev)) {
+      addDebt(m.debtorPersonId, m.creditorPersonId, { [m.currency]: m.amount }, m.date)
     }
 
     const out: EventSettlement[] = []

@@ -185,6 +185,10 @@ export const booths = sqliteTable('booths', {
   // user can recognise an artist's branding at a glance.
   iconPath: text('icon_path'),
   sortOrder: integer('sort_order').notNull().default(0),
+  // Fandom tags as a JSON string array (e.g. '["Genshin","Vocaloid"]').
+  tags: text('tags'),
+  // Planned visit day (ISO date within the event's date range), optional.
+  visitDay: text('visit_day'),
   createdAt: text('created_at').notNull(),
 })
 
@@ -213,6 +217,8 @@ export const catalogImages = sqliteTable('catalog_images', {
   parentId: text('parent_id'),
   latitude: real('latitude'),
   longitude: real('longitude'),
+  // JSON [{ size, price, currency }] — section prices printed on the page ("A3/A4/A6 | 20/15/6€").
+  priceList: text('price_list'),
   createdAt: text('created_at').notNull(),
 })
 
@@ -388,9 +394,29 @@ export const productPersonMarks = sqliteTable('product_person_marks', {
   // count this many units per person) and by the booth header total (sum
   // across persons of qty × price).
   quantity: integer('quantity').notNull().default(1),
+  // "Bought for you": the person who actually paid for this purchase (null = the
+  // marker paid themselves). Drives mark-based settlements. FK SET NULL.
+  paidByPersonId: text('paid_by_person_id').references(() => persons.id, { onDelete: 'set null' }),
+  // 'cash' | 'card' | 'paypal' | 'other' — only meaningful while purchased.
+  paymentMethod: text('payment_method'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 })
+
+// Per-(event, person) budget + starting cash. Edited only by the person themselves.
+export const eventBudgets = sqliteTable('event_budgets', {
+  id: text('id').primaryKey(),
+  eventId: text('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  personId: text('person_id').notNull().references(() => persons.id, { onDelete: 'cascade' }),
+  budget: real('budget'),
+  currency: text('currency').notNull().default('EUR'),
+  cashStart: real('cash_start'),
+  cashCurrency: text('cash_currency').notNull().default('EUR'),
+  updatedAt: text('updated_at').notNull(),
+}, (t) => ({
+  uniq: uniqueIndex('event_budgets_uniq').on(t.eventId, t.personId),
+}))
+export type EventBudget = typeof eventBudgets.$inferSelect
 
 // Booth-level discount rules. Two shapes, distinguished by `type`:
 //   - 'buy_get_free': every batch of `triggerQty` matching units, the cheapest
@@ -464,3 +490,16 @@ export const boothInvites = sqliteTable('booth_invites', {
 
 export type BoothInviteRow = typeof boothInvites.$inferSelect
 export type NewBoothInviteRow = typeof boothInvites.$inferInsert
+
+// Live booth status shared by the group ("sold out", "restock at 14:00").
+// One row per booth; any viewer of the event may set or clear it.
+export const boothStatus = sqliteTable('booth_status', {
+  boothId: text('booth_id').primaryKey().references(() => booths.id, { onDelete: 'cascade' }),
+  status: text('status', { enum: ['open', 'closed', 'sold_out', 'restock'] }).notNull(),
+  note: text('note'),
+  restockAt: text('restock_at'),
+  updatedByPersonId: text('updated_by_person_id').references(() => persons.id, { onDelete: 'set null' }),
+  updatedAt: text('updated_at').notNull(),
+})
+
+export type BoothStatusRow = typeof boothStatus.$inferSelect

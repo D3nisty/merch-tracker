@@ -12,7 +12,7 @@ import { formatMoney } from '@/lib/format'
 import { useAuth } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
 import { useEvents, useEventsStore, type Booth } from '@/stores/events'
-import { useLoadEvent } from '@/hooks/use-load-event'
+import { useLiveEvent, useLoadEvent } from '@/hooks/use-load-event'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/common/confirm-dialog'
@@ -25,10 +25,13 @@ import { hallFromBoothNr, planPages, type Rect } from '@/components/hallplan/lay
 import { buildRoute, stopStates, useRouteProgress, type RouteMapState, type RouteStop } from '@/components/hallplan/route'
 import { RoutePanel, RouteProgress, RouteSheet } from '@/components/hallplan/route-panel'
 import { PriceConverted } from '@/components/common/price-converted'
+import { DayPicker } from '@/components/intel/day-picker'
+import { eventDays, isUnavailable, todayIso } from '@/components/intel/intel'
 
 export function HallPlanPage({ slug }: { slug: string }) {
   const { t } = useT()
-  const { event, status } = useLoadEvent(slug)
+  // Live refresh runs inside HallPlanLoaded so it can pause while layout dialogs are open.
+  const { event, status } = useLoadEvent(slug, { live: false })
 
   useEffect(() => {
     if (event?.name) document.title = `${t('hallplan.title')} — ${event.name}`
@@ -82,6 +85,8 @@ function HallPlanLoaded() {
   const [ocrOpen, setOcrOpen] = useState(false)
   const [boothDlg, setBoothDlg] = useState<{ booth?: Booth; prefill?: { boothNr?: string; hallNr?: string; rect?: Rect } } | null>(null)
   const [deleting, setDeleting] = useState<Booth | null>(null)
+  // Background refresh (booth status from the group, marks…), paused while editing the layout.
+  useLiveEvent(slug, !floorOpen && !ocrOpen && !boothDlg)
 
   const hallParam = params.get('hall')
   const routeMode = params.get('route') === '1'
@@ -104,7 +109,19 @@ function HallPlanLoaded() {
   const [focus, setFocus] = useState<{ boothId: string; seq: number } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
-  const route = useMemo(() => (routeMode ? buildRoute(locations, progress.start) : null), [routeMode, locations, progress.start])
+  // Day planning: All days, or one event day (booths planned for it + booths without a day).
+  const days = useMemo(() => eventDays(event), [event])
+  const [day, setDay] = useState<string | null>(null)
+  const [today, setToday] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    // After mount (no SSR mismatch): default to today when the event is on.
+    const iso = todayIso()
+    setToday(iso)
+    if (days.includes(iso)) setDay(iso)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.id])
+  const routeDay = day && days.includes(day) ? day : null
+  const route = useMemo(() => (routeMode ? buildRoute(locations, progress.start, routeDay) : null), [routeMode, locations, progress.start, routeDay])
   const states = useMemo(() => stopStates(route?.stops ?? [], progress.visited), [route, progress.visited])
   const completed = route ? route.stops.filter(s => { const st = states.get(s.booth.id); return st === 'visited' || st === 'done' }).length : 0
   const nextStop = route?.stops.find(s => states.get(s.booth.id) === 'next') ?? null
@@ -131,7 +148,7 @@ function HallPlanLoaded() {
   const markNextVisited = () => {
     if (!route || !nextStop) return
     progress.toggleVisited(nextStop.booth.id, true)
-    const after = route.stops.find(s => s.booth.id !== nextStop.booth.id && !s.done && !progress.visited.has(s.booth.id))
+    const after = route.stops.find(s => s.booth.id !== nextStop.booth.id && !s.done && !progress.visited.has(s.booth.id) && !isUnavailable(s.booth.status))
     if (after && after.location.id === location?.id && after.pt) {
       setSelectedId(after.booth.id)
       setFocus(f => ({ boothId: after.booth.id, seq: (f?.seq ?? 0) + 1 }))
@@ -274,6 +291,13 @@ function HallPlanLoaded() {
                   </span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {route && days.length > 1 && (
+            <div className="mb-3">
+              <DayPicker days={days} value={routeDay} onChange={setDay} anyLabel={t('intel.allDays')} tone="conv" today={today} />
+              {routeDay && <p className="mt-1.5 text-xs text-muted-foreground">{t('intel.dayFilterHint')}</p>}
             </div>
           )}
 

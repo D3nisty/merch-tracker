@@ -31,6 +31,7 @@ const DATA_PATHS = [
   /^\/api\/persons$/,
   /^\/api\/me\/purchases$/,
   /^\/api\/booths\/[^/]+\/presets$/,
+  /^\/api\/events\/[^/]+\/budget$/,
 ]
 
 self.addEventListener('install', () => self.skipWaiting())

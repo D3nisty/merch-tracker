@@ -6,6 +6,9 @@ import { cn } from '@/lib/utils'
 import { useT, type Locale } from '@/lib/i18n'
 import { formatMoney } from '@/lib/format'
 import { useEvents, type Booth } from '@/stores/events'
+import { BoothStatusBadge } from '@/components/intel/booth-status'
+import { DayChip } from '@/components/intel/day-picker'
+import { boothTags, isUnavailable } from '@/components/intel/intel'
 
 const EPS = 0.005
 
@@ -78,6 +81,8 @@ export function BoothTile({ booth, eventSlug, conv, personId, showMoney, handle,
   const loc = [booth.hallNr, booth.boothNr].filter(Boolean).join('-')
   const cats = booth.shopCategory ? booth.shopCategory.split(',').filter(Boolean) : []
   const FallbackIcon = conv ? Store : ShoppingBag
+  const tags = boothTags(booth)
+  const status = booth.status ?? null
 
   return (
     <div className={cn('group/tile relative h-full', className)}>
@@ -97,15 +102,21 @@ export function BoothTile({ booth, eventSlug, conv, personId, showMoney, handle,
               : <FallbackIcon className={cn('size-5', conv ? 'text-conv' : 'text-sky')} />}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-bold leading-snug">{booth.name}</div>
+            <div className={cn('truncate text-sm font-bold leading-snug', isUnavailable(status) && 'text-muted-foreground')}>{booth.name}</div>
             <div className="mt-1 flex flex-wrap items-center gap-1">
               {loc && (
                 <span className={cn('mono rounded-md px-1.5 py-0.5 text-[11px] font-semibold', conv ? 'bg-conv/12 text-conv' : 'bg-sky/12 text-sky')}>{loc}</span>
               )}
-              {cats.slice(0, 2).map((c) => (
+              {booth.visitDay && <DayChip day={booth.visitDay} />}
+              {tags.slice(0, 2).map((tag) => (
+                <span key={'t:' + tag} className="max-w-[9rem] truncate rounded-full border border-conv/30 px-1.5 py-px text-[10px] font-medium text-conv">#{tag}</span>
+              ))}
+              {tags.length > 2 && <span className="mono text-[10px] text-faint">+{tags.length - 2}</span>}
+              {cats.slice(0, tags.length ? 1 : 2).map((c) => (
                 <span key={c} className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{c}</span>
               ))}
             </div>
+            {status && <BoothStatusBadge status={status} size="xs" className="mt-1.5" />}
           </div>
         </div>
 

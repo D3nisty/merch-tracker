@@ -83,7 +83,7 @@ function attr(attrs: string, name: string): string | null {
   return m ? m[1]! : null
 }
 
-function xlsxToGrid(buf: Uint8Array): { grid: string[][]; sheetName: string } {
+export function xlsxToGrid(buf: Uint8Array, prefer: RegExp = /tag|day|plan|itiner|reise|trip|route/i): { grid: string[][]; sheetName: string } {
   const zip = unzipSync(buf)
   const dec = (k: string) => (zip[k] ? strFromU8(zip[k]) : '')
 
@@ -105,7 +105,7 @@ function xlsxToGrid(buf: Uint8Array): { grid: string[][]; sheetName: string } {
     if (id && target) relMap[id] = target
   }
   // Prefer a sheet whose name hints at the day plan; else the first.
-  const preferred = sheets.find((s) => /tag|day|plan|itiner|reise|trip|route/i.test(s.name)) ?? sheets[0]
+  const preferred = sheets.find((s) => prefer.test(s.name)) ?? sheets[0]
   if (!preferred || !relMap[preferred.rid]) return { grid: [], sheetName: '' }
   const target = ('xl/' + relMap[preferred.rid]!.replace(/^\//, '').replace(/^xl\//, '')).replace(/\/{2,}/g, '/')
   const sheetXml = dec(target)
@@ -140,7 +140,7 @@ function xlsxToGrid(buf: Uint8Array): { grid: string[][]; sheetName: string } {
 }
 
 // ── CSV → 2D grid ──────────────────────────────────────────────────────
-function csvToGrid(input: string): string[][] {
+export function csvToGrid(input: string): string[][] {
   const text = input.replace(/^﻿/, '')
   // Prefer ; when it appears more than , (German Excel exports); tabs for TSV.
   const head = text.slice(0, 2000)

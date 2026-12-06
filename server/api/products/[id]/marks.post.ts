@@ -4,12 +4,20 @@ import { products, productPersonMarks, persons } from '../../../db/schema'
 import { eq, and } from 'drizzle-orm'
 import { generateId, now } from '../../../utils/id'
 import { requireEventMark, eventIdForProduct, canEditEvent } from '../../../utils/permissions'
+import { isEventMemberPerson } from '../../../utils/event-members'
+
+const PAYMENT_METHODS = ['cash', 'card', 'paypal', 'other'] as const
+type PaymentMethod = typeof PAYMENT_METHODS[number]
 
 // Set the requesting user's per-person mark on a product (planned / purchased
-// flags). Editors may also set the mark for any other person (passing
-// `personId` in the body) — useful when an editor is shopping with a friend
-// and wants to tick off items for them. View-share users may only mark for
-// their own linked person.
+// flags, quantity, who paid, payment method). Editors may also set the mark for
+// any other person (passing `personId` in the body) — useful when an editor is
+// shopping with a friend and wants to tick off items for them. View-share users
+// may only mark for their own linked person — with one exception: "I bought this
+// for you". A viewer may mark a product PURCHASED for another event member
+// (participant, owner, or a user with a direct/group share on the event) when
+// `paidByPersonId` is their own person. That path never touches the other
+// person's planned flag and can't override a purchase someone else recorded.
 export default defineEventHandler(async (event) => {
   const productId = getRouterParam(event, 'id')!
   const db = useDb()
@@ -21,17 +29,36 @@ export default defineEventHandler(async (event) => {
   if (!eventId) throw createError({ statusCode: 404, message: 'Product not found' })
   const user = await requireEventMark(event, eventId)
 
-  const body = await readBody(event) as { personId?: string; isPlanned?: boolean; isPurchased?: boolean; quantity?: number }
+  const body = await readBody(event) as {
+    personId?: string
+    isPlanned?: boolean
+    isPurchased?: boolean
+    quantity?: number
+    paidByPersonId?: string | null
+    paymentMethod?: string | null
+  }
+
+  if (body.paymentMethod != null && !PAYMENT_METHODS.includes(body.paymentMethod as PaymentMethod)) {
+    throw createError({ statusCode: 400, message: 'Invalid payment method' })
+  }
+  if (body.paidByPersonId) {
+    const payer = db.select({ id: persons.id }).from(persons).where(eq(persons.id, body.paidByPersonId)).get()
+    if (!payer) throw createError({ statusCode: 404, message: 'Payer not found' })
+  }
 
   // Resolve target person. `user.personId` is already on the User row (from
-  // getSessionUser), so we don't need to re-SELECT it. Editors can mark for
-  // any person; view-share users can only mark their own.
+  // getSessionUser), so we don't need to re-SELECT it.
   let targetPersonId: string | null
+  let buyingFor = false
   if (body.personId) {
     if (body.personId !== user.personId) {
       const isEditor = await canEditEvent(user, eventId)
       if (!isEditor) {
-        throw createError({ statusCode: 403, message: 'Can only mark for your own person' })
+        const ok = !!user.personId
+          && body.paidByPersonId === user.personId
+          && isEventMemberPerson(body.personId, eventId)
+        if (!ok) throw createError({ statusCode: 403, message: 'Can only mark for your own person' })
+        buyingFor = true
       }
     }
     targetPersonId = body.personId
@@ -53,15 +80,21 @@ export default defineEventHandler(async (event) => {
   // mid-recompute rolls back the upsert instead of leaving the row written
   // with a stale aggregate.
   const ts = now()
-  // Cast targetPersonId to string — TS doesn't see the throw-on-null above
-  // narrowing into the closure scope.
   const personId = targetPersonId
+  const requesterPersonId = user.personId ?? null
   const { allMarks, anyPlanned, anyPurchased } = db.transaction((tx) => {
     const existing = tx.select().from(productPersonMarks)
       .where(and(eq(productPersonMarks.productId, productId), eq(productPersonMarks.personId, personId)))
       .get()
 
-    const nextPlanned = body.isPlanned ?? existing?.isPlanned ?? false
+    if (buyingFor && existing?.isPurchased && existing.paidByPersonId !== requesterPersonId) {
+      throw createError({ statusCode: 403, message: 'Already bought — only they (or whoever paid) can change it' })
+    }
+
+    // Buying for someone never touches their own "planned" wish.
+    const nextPlanned = buyingFor
+      ? (existing?.isPlanned ?? false)
+      : (body.isPlanned ?? existing?.isPlanned ?? false)
     const nextPurchased = body.isPurchased ?? existing?.isPurchased ?? false
     let nextQuantity: number
     if (typeof body.quantity === 'number' && Number.isFinite(body.quantity)) {
@@ -69,6 +102,11 @@ export default defineEventHandler(async (event) => {
     } else {
       nextQuantity = existing?.quantity ?? 1
     }
+    // Payer + method only mean something while purchased; paying for yourself = null.
+    let nextPaidBy = body.paidByPersonId !== undefined ? body.paidByPersonId : (existing?.paidByPersonId ?? null)
+    if (!nextPurchased || nextPaidBy === personId) nextPaidBy = null
+    let nextMethod = body.paymentMethod !== undefined ? body.paymentMethod : (existing?.paymentMethod ?? null)
+    if (!nextPurchased) nextMethod = null
 
     if (!nextPlanned && !nextPurchased) {
       if (existing) {
@@ -76,7 +114,14 @@ export default defineEventHandler(async (event) => {
       }
     } else if (existing) {
       tx.update(productPersonMarks)
-        .set({ isPlanned: nextPlanned, isPurchased: nextPurchased, quantity: nextQuantity, updatedAt: ts })
+        .set({
+          isPlanned: nextPlanned,
+          isPurchased: nextPurchased,
+          quantity: nextQuantity,
+          paidByPersonId: nextPaidBy,
+          paymentMethod: nextMethod,
+          updatedAt: ts,
+        })
         .where(eq(productPersonMarks.id, existing.id))
         .run()
     } else {
@@ -87,6 +132,8 @@ export default defineEventHandler(async (event) => {
         isPlanned: nextPlanned,
         isPurchased: nextPurchased,
         quantity: nextQuantity,
+        paidByPersonId: nextPaidBy,
+        paymentMethod: nextMethod,
         createdAt: ts,
         updatedAt: ts,
       }).run()
@@ -111,6 +158,9 @@ export default defineEventHandler(async (event) => {
       isPlanned: m.isPlanned,
       isPurchased: m.isPurchased,
       quantity: m.quantity,
+      paidByPersonId: m.paidByPersonId ?? null,
+      paymentMethod: m.paymentMethod ?? null,
+      updatedAt: m.updatedAt,
     })),
     aggregate: { isPlanned: anyPlanned, isPurchased: anyPurchased },
   }

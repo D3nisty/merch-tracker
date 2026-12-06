@@ -13,6 +13,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { FieldLabel, Pill, sheetDialogClass } from './shared'
+import { TagInput } from '@/components/intel/tag-input'
+import { DayPicker } from '@/components/intel/day-picker'
+import { boothTags, eventDays, tagCounts } from '@/components/intel/intel'
 
 // Booth-level tags (shop categories) — includes "Restaurant" for travel shops.
 const DEFAULT_BOOTH_CATS = ['Print', 'Keychain', 'Sticker', 'Acrylic Figure', 'Figure', 'Mousepad', 'Shirt', 'Pin', 'Plush', 'Bag', 'Restaurant', 'Other']
@@ -28,6 +31,7 @@ export function EditBoothDialog({ open, onOpenChange, booth, conv }: {
   const { t } = useT()
   const updateBooth = useEventsStore((s) => s.updateBooth)
   const uploadBoothIcon = useEventsStore((s) => s.uploadBoothIcon)
+  const event = useEventsStore((s) => s.currentEvent)
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -40,6 +44,15 @@ export function EditBoothDialog({ open, onOpenChange, booth, conv }: {
   const [customCats, setCustomCats] = useState<string[]>([])
   const [iconPath, setIconPath] = useState('')
   const [draft, setDraft] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [visitDay, setVisitDay] = useState<string | null>(null)
+
+  // Day chips limited to the event's date range; tag suggestions = tags used anywhere in this event.
+  const days = useMemo(() => (event ? eventDays(event) : []), [event])
+  const tagSuggestions = useMemo(
+    () => tagCounts((event?.locations ?? []).flatMap((l) => l.booths ?? [])).map((x) => x.tag),
+    [event],
+  )
 
   useEffect(() => {
     if (!open) return
@@ -51,6 +64,8 @@ export function EditBoothDialog({ open, onOpenChange, booth, conv }: {
     setCats(parseCats(booth.shopCategory))
     setIconPath(booth.iconPath ?? '')
     setDraft('')
+    setTags(boothTags(booth))
+    setVisitDay(booth.visitDay ?? null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, booth.id])
 
@@ -94,6 +109,8 @@ export function EditBoothDialog({ open, onOpenChange, booth, conv }: {
         // Comma-separated string, the format the rest of the app reads.
         shopCategory: cats.length ? cats.join(', ') : null,
         iconPath: iconPath.trim() || null,
+        tags,
+        visitDay,
       })
       onOpenChange(false)
     } catch (err) {
@@ -169,6 +186,16 @@ export function EditBoothDialog({ open, onOpenChange, booth, conv }: {
               />
             </div>
           </div>
+          <div>
+            <FieldLabel>{t('intel.tags')}</FieldLabel>
+            <TagInput value={tags} onChange={setTags} suggestions={tagSuggestions} tone={conv ? 'conv' : 'sky'} />
+          </div>
+          {days.length > 1 && (
+            <div>
+              <FieldLabel>{t('intel.visitDay')}</FieldLabel>
+              <DayPicker days={days} value={visitDay} onChange={setVisitDay} anyLabel={t('intel.anyDay')} tone={conv ? 'conv' : 'sky'} />
+            </div>
+          )}
           <div>
             <FieldLabel>{t('common.notes')}</FieldLabel>
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
