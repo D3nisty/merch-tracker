@@ -292,4 +292,4 @@ Sessions are httpOnly, SameSite=Lax, 30-day TTL, and `Secure` in production. Pas
 
 ## License
 
-MIT
+MIT — see [`LICENSE`](LICENSE).
