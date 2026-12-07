@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,10 @@ export function RegionLightbox({ open, onOpenChange, src, rect, aspect, title, s
     const x1 = Math.min(100, rect.x + rect.w + pad), y1 = Math.min(100, rect.y + rect.h + pad)
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
   })() : null
+  // Never blow the crop up beyond 2× its real pixels: past that it only gets blockier.
+  const [natW, setNatW] = useState(0)
+  const cropPx = natW ? Math.round((natW * (r?.w ?? 100)) / 100) : 0
+  const maxW = cropPx ? Math.max(320, cropPx * 2) : 1100
   const ratio = r && aspect ? (Math.max(r.w, 0.5) * aspect) / Math.max(r.h, 0.5) : aspect ?? 1
 
   return (
@@ -42,7 +47,7 @@ export function RegionLightbox({ open, onOpenChange, src, rect, aspect, title, s
           className="relative mx-auto overflow-hidden bg-[#05080c]"
           style={{
             aspectRatio: ratio,
-            width: `min(calc(100vw - 1rem), calc((100dvh - 9rem) * ${ratio}), 1100px)`,
+            width: `min(calc(100vw - 1rem), calc((100dvh - 9rem) * ${ratio}), ${Math.min(1100, maxW)}px)`,
           }}
           onClick={() => onOpenChange(false)}
         >
@@ -51,6 +56,7 @@ export function RegionLightbox({ open, onOpenChange, src, rect, aspect, title, s
             src={src}
             alt={title}
             draggable={false}
+            onLoad={e => setNatW(e.currentTarget.naturalWidth)}
             className={r && aspect ? 'pointer-events-none absolute max-w-none select-none' : 'size-full object-contain'}
             style={r && aspect ? {
               width: `${10000 / Math.max(r.w, 0.5)}%`,
@@ -71,7 +77,10 @@ export function RegionLightbox({ open, onOpenChange, src, rect, aspect, title, s
         <div className="flex items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
             <DialogTitle className="truncate text-sm font-semibold">{title}</DialogTitle>
-            <DialogDescription className="truncate text-xs text-muted-foreground">{subtitle || ' '}</DialogDescription>
+            <DialogDescription className="truncate text-xs text-muted-foreground">
+              {subtitle || ' '}
+              {cropPx > 0 && <span className="mono ml-2 text-faint">{cropPx}×{Math.round(cropPx / ratio)} px</span>}
+            </DialogDescription>
           </div>
           {onShowInCatalog && (
             <Button variant="outline" size="sm" className="shrink-0" onClick={() => { onOpenChange(false); onShowInCatalog() }}>
