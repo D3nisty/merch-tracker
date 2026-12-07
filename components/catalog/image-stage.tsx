@@ -269,8 +269,8 @@ export const ImageStage = forwardRef<StageHandle, Props>(function ImageStage(
     >
       <div
         ref={inner}
-        className="absolute left-0 top-0 origin-top-left will-change-transform"
-        style={{ width: baseW || '100%', height: baseH || undefined, transform: `translate3d(${t.x}px, ${t.y}px, 0) scale(${t.s})` }}
+        className="absolute left-0 top-0 origin-top-left"
+        style={{ width: baseW || '100%', height: baseH || undefined, transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})` }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img

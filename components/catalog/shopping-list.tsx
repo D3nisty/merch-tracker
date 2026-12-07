@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { useEventsStore, type Booth, type CatalogImage, type Product } from '@/stores/events'
 import { BundleHints } from '@/components/money/bundle-hints'
 import { MarkControls, RegionThumb, priceRange } from './item-list'
+import { RegionLightbox } from './region-lightbox'
 import { groupProducts, groupState, imageTitle, STATE_STYLES, type ItemGroup } from './shared'
 
 type Filter = 'marked' | 'planned' | 'bought' | 'all'
@@ -158,12 +159,13 @@ function ShopRow({ row, aspect, canMark, locale, onOpen }: { row: Row; aspect: n
   const boughtForOthers = (v: Product) => !!me && (v.marks ?? []).some(m => m.personId !== me && m.isPurchased && m.paidByPersonId === me)
   const marked = group.variants.filter(v => v.isPlanned || v.isPurchased || boughtForOthers(v))
   const [expanded, setExpanded] = useState(false)
+  const [zoom, setZoom] = useState(false)
   const controls = expanded || marked.length === 0 ? group.variants : marked
   const meta = isArticle ? t('shop.article') : [first.category, t('shop.page', { n: page })].filter(Boolean).join(' · ')
 
   return (
     <li className="flex gap-3 px-3 py-3 sm:px-4">
-      <button type="button" onClick={onOpen} className="relative shrink-0 self-start" aria-label={t('shop.showInCatalog')}>
+      <button type="button" onClick={() => setZoom(true)} className="relative shrink-0 cursor-zoom-in self-start" aria-label={t('shop.enlarge')} title={t('shop.enlarge')}>
         {group.rect && aspect ? (
           <RegionThumb src={image.path} rect={group.rect} aspect={aspect} className="h-16" />
         ) : (
@@ -194,6 +196,7 @@ function ShopRow({ row, aspect, canMark, locale, onOpen }: { row: Row; aspect: n
           </div>
         )}
       </div>
+      <RegionLightbox open={zoom} onOpenChange={setZoom} src={image.path} rect={group.rect} aspect={aspect} title={group.name} subtitle={meta} onShowInCatalog={onOpen} />
     </li>
   )
 }

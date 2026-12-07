@@ -682,7 +682,7 @@ export const en = {
   shop: {
     title: 'Shopping list', mine: 'My list', summary: '{planned} planned · {bought} bought · {total} items',
     empty: 'Nothing on your list yet.', emptyHint: 'Tap Plan on an item here or in the catalog and it shows up in this list.',
-    page: 'Page {n}', article: 'Article', showInCatalog: 'Show in catalog', moreOptions: '+{n} more options',
+    page: 'Page {n}', article: 'Article', showInCatalog: 'Show in catalog', enlarge: 'Enlarge picture', moreOptions: '+{n} more options',
   },
   picker: {
     select: 'Select', draw: 'Draw', mode: 'Mode',
@@ -1802,7 +1802,7 @@ export const de: typeof en = {
   shop: {
     title: 'Einkaufsliste', mine: 'Meine Liste', summary: '{planned} geplant · {bought} gekauft · {total} Artikel',
     empty: 'Noch nichts auf deiner Liste.', emptyHint: 'Tippe hier oder im Katalog bei einem Artikel auf „Planen“, dann erscheint er in dieser Liste.',
-    page: 'Seite {n}', article: 'Artikel', showInCatalog: 'Im Katalog zeigen', moreOptions: '+{n} weitere Optionen',
+    page: 'Seite {n}', article: 'Artikel', showInCatalog: 'Im Katalog zeigen', enlarge: 'Bild vergrößern', moreOptions: '+{n} weitere Optionen',
   },
   picker: {
     select: 'Auswählen', draw: 'Zeichnen', mode: 'Modus',
